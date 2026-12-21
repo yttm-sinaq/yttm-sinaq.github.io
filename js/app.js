@@ -2,7 +2,7 @@ import { rpc, auth, store, NetError } from './api.js?v=2';
 import { GROUPS, SUBS, sub, score, getKey, keyState, keyLeft, parseKey, cleanNum, fmt, no5, dateAz, LETTERS, VARIANTS } from './model.js';
 import { esc, summary, cardView, legend, head } from './view.js';
 import { exportExcel } from './excel.js';
-import { openScanner } from './scan.js';
+import { openScanner } from './scan.js?v=4';
 
 const app = document.getElementById('app'), tst = document.getElementById('toast');
 let D = null, exam = null, results = [], ui = { tab: 'exams', et: 'res', g: '1', v: 'A', f: 0, fg: '', fl: '', fs: '', list: null }, scanning = false;
@@ -265,7 +265,7 @@ async function onCard(r) {
     const res = { id: out.id, work_no: q.no, grp: q.grp, variant: q.variant, sinif: q.sinif, answers: q.answers, flags: q.flags, scanned_at: new Date().toISOString() };
     if (out.status !== 'same') { results = [res, ...results.filter((x) => x.work_no !== q.no)]; exam.count = results.length; if (q.flags.length) images.set(out.id, img()); }
     const s = who(q.no), sc = score(exam, res), notes = [out.status === 'same' && 'bu kart artıq skan olunub', wait && 'internet yoxdur, telefonda gözləyir', !s && D.students.length && 'bu nömrə siyahıda yoxdur', sc.noKey && 'cavab açarı natamamdır', q.flags.length && `${new Set(q.flags.map(flagText)).size} yeri yoxlayın`].filter(Boolean);
-    return { warn: !!notes.length, html: `<div class="grow"><b>${esc(s?.full_name || no5(q.no))}</b><div class="sm mut num">${no5(q.no)}, ${sub(q.grp).label} ${q.variant}${notes.length ? '. ' + esc(notes.join(', ')) : ''}</div></div><span class="big num">${fmt(sc.total)}</span>` };
+    return { same: out.status === 'same', warn: !!notes.length, html: `<div class="grow"><b>${esc(s?.full_name || no5(q.no))}</b><div class="sm mut num">${no5(q.no)}, ${sub(q.grp).label} ${q.variant}${notes.length ? '. ' + esc(notes.join(', ')) : ''}</div></div><span class="big num">${fmt(sc.total)}</span>` };
   }
 }
 async function startScan() {

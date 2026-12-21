@@ -38,7 +38,7 @@ export function openScanner({ title, onCard, onClose }) {
   el.querySelectorAll('[data-c]').forEach((b) => { b.onclick = close; }); addEventListener('popstate', close);
   const done = async (r) => {
     busy = true;
-    try { const out = await onCard(r); if (out && alive) { n++; $('[data-n]').textContent = n + ' kart'; $('[data-f]').innerHTML = `<div class="flash ${out.warn ? 'w' : ''}">${out.html}</div>`; beep(!out.warn); } } finally { busy = false; reads = []; }
+    try { const out = await onCard(r); if (out && alive) { if (!out.same) n++; $('[data-n]').textContent = n + ' kart'; $('[data-f]').innerHTML = `<div class="flash ${out.warn ? 'w' : ''}">${out.html}</div>`; beep(!out.warn); } } finally { busy = false; reads = []; }
   };
   $('input').onchange = async (e) => {
     const fs = [...e.target.files]; e.target.value = ''; const bad = []; busy = true;
