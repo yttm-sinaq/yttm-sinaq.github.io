@@ -35,15 +35,40 @@ function home(code = '') {
   <div class="two"><form class="box" id="lk"><h1>Nəticəni öyrən</h1><p class="mut">Müəllimin verdiyi sınaq kodunu və iş nömrəni yaz.</p>
     <label class="f">Sınaq kodu<input type="text" name="c" value="${esc(code)}" maxlength="6" autocapitalize="characters" autocomplete="off" required></label>
     <label class="f">İş nömrəsi<input type="text" name="n" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" autocomplete="off" required></label>
-    <button class="b p big">Nəticəyə bax</button></form>
+    <button class="b p big">Nəticəyə bax</button><button type="button" class="link" id="jn">İş nömrəm yoxdur, qeydiyyatdan keçim</button></form>
   <div class="box" id="au"></div></div><div id="out"></div></main>`;
   $('#lk').onsubmit = (e) => { e.preventDefault(); const f = e.target; run(async () => {
     const r = await rpc('lookup', { p_code: f.c.value, p_no: +f.n.value }); const out = $('#out');
     if (r.error) { out.innerHTML = `<p class="note err">${esc(r.error)}</p>`; return; }
     out.innerHTML = `<div class="box"><p class="mut">${esc(r.exam.title)}, ${dateAz(r.exam.exam_date)}</p>${head(r.result, r.name)}${summary(score(r.exam, r.result))}${legend}${cardView(r.exam, r.result)}</div>`; out.scrollIntoView({ behavior: 'smooth' });
   }, f.querySelector('button')); };
+  const mine = store.get('mynos', []); if (mine.length === 1) $('[name=n]').value = no5(mine[0].no);
+  $('#jn').onclick = () => { const d = dialog(`${dh('Qeydiyyat')}<p>Müəllimin göndərdiyi linkə vur və ya qeydiyyat kodunu bura yaz.</p><form class="list"><label class="f">Qeydiyyat kodu<input type="text" name="c" maxlength="6" minlength="6" autocapitalize="characters" autocomplete="off" required></label><button class="b p">Davam et</button></form>`); $('form', d).onsubmit = (e) => { e.preventDefault(); d.close(); location.hash = 'q/' + e.target.c.value.trim().toUpperCase(); }; };
   authBox('in'); if (code) $('[name=n]').focus();
 }
+
+/* ---------- şagirdin qeydiyyatı ---------- */
+const joinLink = (code) => `${location.origin}${location.pathname}#q/${code}`;
+const nameCase = (v) => v.trim().replace(/\s+/g, ' ').toLocaleLowerCase('az').replace(/(^|[\s'’-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('az'));
+async function joinPage(code) {
+  document.title = 'Qeydiyyat | YTTM sınaq nəticələri'; code = code.toUpperCase();
+  const wrap = (h) => { app.innerHTML = `<header class="top"><a class="brand" href="#">${brand}</a></header><main style="max-width:520px">${h}</main>`; };
+  const done = (m) => { wrap(`<div class="box" style="text-align:center"><p class="mut">${esc(m.name)}, sənin iş nömrən</p><div class="big num" style="font-size:3.6rem;letter-spacing:.06em">${no5(m.no)}</div><p>Bu nömrəni yadda saxla və ya ekranın şəklini çək. Sınaqda cavab kartına bu nömrəni yazıb dairələrini doldur, nəticənə də bu nömrə ilə baxacaqsan.</p><div class="row" style="justify-content:center"><button class="b p" id="cn">Nömrəni kopyala</button><a class="b" href="#">Nəticəyə bax</a></div></div><button class="link" id="an">Bu telefonda başqa şagird qeydiyyatdan keçsin</button>`);
+    $('#cn').onclick = () => navigator.clipboard.writeText(no5(m.no)).then(() => toast('Kopyalandı'), () => toast('Kopyalanmadı, nömrəni yazıb saxla')); $('#an').onclick = form; };
+  async function form() {
+    wrap('<p class="empty">Yüklənir…</p>'); let i; try { i = await rpc('join_info', { p_code: code }); } catch (e) { i = { error: e.message }; }
+    if (i.error) { wrap(`<p class="note err">${esc(i.error)}</p><a href="#">Ana səhifə</a>`); return; }
+    wrap(`<form class="box" id="jf"><h1>Şagird qeydiyyatı</h1><p class="mut">Siyahı: <b>${esc(i.list)}</b><br>Müəllim: ${esc(i.teacher)}</p><div id="je"></div>
+      <label class="f">Soyad<input type="text" name="s" maxlength="40" autocomplete="off" required></label><label class="f">Ad<input type="text" name="a" maxlength="40" autocomplete="off" required></label><label class="f">Ata adı (yazmaya bilərsən)<input type="text" name="f" maxlength="40" autocomplete="off"></label><button class="b p big">İş nömrəsi al</button></form>`);
+    $('#jf').onsubmit = (e) => { e.preventDefault(); const f = e.target; run(async () => {
+      const r = await rpc('join', { p_code: code, p_surname: nameCase(f.s.value), p_name: nameCase(f.a.value), p_father: nameCase(f.f.value) });
+      if (r.error) { $('#je').innerHTML = `<p class="note err">${esc(r.error)}</p>`; return; }
+      const m = { code, no: r.work_no, name: r.name }; store.set('mynos', [...store.get('mynos', []), m]); done(m);
+    }, $('.p', f)); };
+  }
+  const old = store.get('mynos', []).filter((m) => m.code === code).pop(); if (old) done(old); else await form();
+}
+let qrLib; const loadQr = () => qrLib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = () => ok(window.qrcode); s.onerror = () => { qrLib = null; no(new Error('QR kod yüklənmədi, interneti yoxlayın')); }; document.head.append(s); });
 function authBox(mode, msg = '') {
   const b = $('#au'); const inn = mode === 'in';
   b.innerHTML = `<h2>${inn ? 'Müəllim girişi' : 'Müəllim qeydiyyatı'}</h2>${msg}<form class="list">
@@ -254,13 +279,21 @@ function students() {
   const l = D.lists.find((x) => x.id === ui.list) || D.lists[0]; ui.list = l?.id || null; const ss = D.students.filter((s) => s.list_id === l?.id);
   shell(`<div class="row sp"><h1>Şagird siyahıları</h1><button class="b p" id="nl">Yeni siyahı</button></div>
   ${l ? `<div class="seg" role="group" aria-label="Siyahılar">${D.lists.map((x) => `<button data-l="${x.id}" aria-pressed="${x.id === l.id}">${esc(x.name)} <small>${D.students.filter((s) => s.list_id === x.id).length}</small></button>`).join('')}</div>
-  <form class="box" id="ad"><h2>${esc(l.name)}: şagird əlavə et</h2><p class="mut">Hər sətrə bir ad, soyad yazın və ya Excel-dən kopyalayın. İş nömrəsi avtomatik verilir.</p><textarea name="n" rows="4" aria-label="Ad və soyadlar" placeholder="Məmmədov Əli&#10;Həsənova Leyla" required></textarea><div class="row sp"><button class="b p">Əlavə et</button><span class="row"><button type="button" class="b s" id="rl">Siyahının adını dəyiş</button><button type="button" class="b s d" id="dl">Siyahını sil</button></span></div></form>
-  ${ss.length ? `<div class="tw"><table><thead><tr><th>İş nömrəsi</th><th>Ad, soyad</th><th></th></tr></thead><tbody>${ss.map((s) => `<tr><td class="num"><b>${no5(s.work_no)}</b></td><td class="name">${esc(s.full_name)}</td><td style="text-align:right"><button class="b s" data-s="${s.id}">Dəyiş</button></td></tr>`).join('')}</tbody></table></div><div><button class="b" id="cy">Nömrələri kopyala</button></div>` : '<p class="empty">Bu siyahıda hələ şagird yoxdur.</p>'}`
-    : '<div class="box empty"><p>Siyahı yaradın, məsələn «11-ci sinif», sonra şagirdlərin adlarını əlavə edin. Hər şagirdə iş nömrəsi veriləcək.</p></div>'}`, 'students');
+  <div class="box"><h2>Şagirdlər özləri yazılsın</h2>${l.join_open ? `<p class="mut">Linki sinfin qrupuna göndərin və ya QR kodu lövhədə göstərin. Şagird ad, soyadını yazır və iş nömrəsini özü alır.</p><div class="note ok">Qeydiyyat kodu: <b class="num" style="font-size:1.25rem;letter-spacing:.08em">${l.join_code}</b></div><label class="f">Link<input type="text" readonly value="${esc(joinLink(l.join_code))}"></label><div class="row"><button class="b p" id="js">Linki göndər</button><button class="b" id="jq">QR kodu göstər</button><button class="b" id="jr">Siyahını yenilə</button><button class="b d" id="jo">Qeydiyyatı bağla</button></div>` : `<p class="mut">Adları siz yazmırsınız: şagird linki açır, ad, soyadını yazır və iş nömrəsini özü alır.</p><div><button class="b p" id="jo">Qeydiyyatı aç</button></div>`}</div>
+  <form class="box" id="ad"><h2>Adları özüm yazım</h2><p class="mut">Hər sətrə bir ad, soyad yazın və ya Excel-dən kopyalayın. İş nömrəsi avtomatik verilir.</p><textarea name="n" rows="4" aria-label="Ad və soyadlar" placeholder="Məmmədov Əli&#10;Həsənova Leyla" required></textarea><div class="row sp"><button class="b p">Əlavə et</button><span class="row"><button type="button" class="b s" id="rl">Siyahının adını dəyiş</button><button type="button" class="b s d" id="dl">Siyahını sil</button></span></div></form>
+  ${ss.length ? `<div class="tw"><table><thead><tr><th>İş nömrəsi</th><th>Ad, soyad</th><th></th></tr></thead><tbody>${ss.map((s) => `<tr><td class="num"><b>${no5(s.work_no)}</b></td><td class="name">${esc(s.full_name)}${s.self ? ' <span class="tag">özü yazılıb</span>' : ''}</td><td style="text-align:right"><button class="b s" data-s="${s.id}">Dəyiş</button></td></tr>`).join('')}</tbody></table></div><div><button class="b" id="cy">Nömrələri kopyala</button></div>` : '<p class="empty">Bu siyahıda hələ şagird yoxdur.</p>'}`
+    : '<div class="box empty"><p>Siyahı yaradın, məsələn «11-ci sinif», sonra qeydiyyat linkini şagirdlərə göndərin. Hər şagirdə iş nömrəsi veriləcək.</p></div>'}`, 'students');
   const nameDlg = (t, v, cb) => { const d = dialog(`${dh(t)}<form class="list"><label class="f">Siyahının adı<input type="text" name="t" maxlength="80" value="${esc(v)}" required></label><button class="b p">Saxla</button></form>`); $('form', d).onsubmit = (e) => { e.preventDefault(); run(async () => { await cb(e.target.t.value); await load(); d.close(); students(); }, $('.p', d)); }; };
   $('#nl').onclick = () => nameDlg('Yeni siyahı', '', async (n) => { ui.list = await auth('list_save', { p_id: null, p_name: n }); });
   if (!l) return;
   app.querySelectorAll('[data-l]').forEach((b) => { b.onclick = () => { ui.list = b.dataset.l; students(); }; });
+  $('#jo').onclick = (e) => run(async () => { await auth('list_join', { p_id: l.id, p_open: !l.join_open }); await load(); students(); toast(l.join_open ? 'Qeydiyyat bağlandı' : 'Qeydiyyat açıldı'); }, e.target);
+  if (l.join_open) {
+    const link = joinLink(l.join_code), copy = () => navigator.clipboard.writeText(link).then(() => toast('Link kopyalandı'), () => toast('Linki əl ilə kopyalayın'));
+    $('#js').onclick = () => { if (navigator.share) navigator.share({ title: 'YTTM sınaq qeydiyyatı', text: `${l.name}: linkə daxil ol, ad, soyadını yaz və iş nömrəni al.`, url: link }).catch((e) => { if (e.name !== 'AbortError') copy(); }); else copy(); };
+    $('#jr').onclick = (e) => run(async () => { const n = D.students.length; await load(); students(); toast(D.students.length > n ? `${D.students.length - n} yeni şagird` : 'Yeni şagird yoxdur'); }, e.target);
+    $('#jq').onclick = (e) => run(async () => { const q = (await loadQr())(0, 'M'); q.addData(link); q.make(); const d = dialog(`${dh(esc(l.name) + ': qeydiyyat')}<div id="qr" style="max-width:min(100%,60vh);width:100%;margin:auto">${q.createSvgTag({ cellSize: 8, margin: 16, scalable: true })}</div><p style="text-align:center">Telefonun kamerası ilə oxudun. Kod: <b class="num" style="font-size:1.4rem;letter-spacing:.08em">${l.join_code}</b></p>`, true); d.addEventListener('close', () => run(async () => { await load(); if (ui.tab === 'students' && !exam) students(); })); }, e.target);
+  }
   $('#rl').onclick = () => nameDlg('Siyahının adını dəyiş', l.name, (n) => auth('list_save', { p_id: l.id, p_name: n }));
   $('#dl').onclick = async () => { if (await confirmBox(`«${l.name}» siyahısı və ${ss.length} şagirdi silinsin? Skan olunmuş nəticələr qalır, amma adları görünməyəcək.`, 'Siyahını sil')) run(async () => { await auth('list_delete', { p_id: l.id }); await load(); students(); }); };
   $('#ad').onsubmit = (e) => { e.preventDefault(); const names = e.target.n.value.split('\n').map((x) => x.replace(/\t+/g, ' ').replace(/^\s*\d+[.)\s]\s*/, '').trim()).filter(Boolean); run(async () => { const n = await auth('students_add', { p_list: l.id, p_names: names }); await load(); students(); toast(`${n} şagird əlavə olundu`); }, $('.p', e.target)); };
@@ -293,6 +326,7 @@ function account() {
 /* ---------- ünvanlar ---------- */
 async function route() {
   const [p, id] = location.hash.slice(1).split('/');
+  if (p === 'q' && id) { joinPage(decodeURIComponent(id).slice(0, 6)); return; }
   if (p === 'n') { home((id || '').slice(0, 6)); return; }
   if (!store.get('token')) { home(); return; }
   if (!D) { const ok = await run(async () => { await load(); return true; }); if (!ok) { if (store.get('token')) app.innerHTML = '<p class="boot">Bağlantı alınmadı. <button class="b" onclick="location.reload()">Yenidən yoxla</button></p>'; return; } }
