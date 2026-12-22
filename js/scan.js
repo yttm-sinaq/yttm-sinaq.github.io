@@ -1,18 +1,18 @@
 // Kamera ekranı: kart kadra düşən kimi oxunur, iki dəfə eyni oxunanda qəbul edilir.
-import { toGray, readCard, flatten } from './omr.js';
-import { esc } from './view.js';
+import { toGray, readCard, flatten } from './omr.js?v=5';
+import { esc } from './view.js?v=5';
 let ac;
 export function beep(ok = true) {
   try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = ok ? 1150 : 330; g.gain.setValueAtTime(.18, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + (ok ? .16 : .4)); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + .4); } catch { /* səssiz */ }
   navigator.vibrate?.(ok ? 70 : [80, 60, 80]);
 }
-const flat = (r) => [r.no ?? '', r.grp ?? '', r.variant ?? '', r.sinif ?? '', ...r.answers.flatMap((a) => [...a.c, ...a.k, ...a.m, ...a.w.map((w) => w ?? '')])].map(String);
+const flat = (r) => [r.no ?? '', r.grp ?? '', r.variant ?? '', r.sinif ?? '', ...r.answers.flatMap((a) => [...a.c, ...a.k, a.m, ...a.w.map((w) => w ?? '')])].map(String);
 function vote(reads) { // hər sual üçün ən çox təkrarlanan oxunuş
   const F = reads.map(flat), win = F[0].map((_, i) => { const m = {}; F.forEach((f) => { m[f[i]] = (m[f[i]] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]; });
   let best = 0, bs = -1; F.forEach((f, i) => { const s = f.filter((x, j) => x === win[j]).length; if (s > bs) { bs = s; best = i; } });
   const r = structuredClone({ ...reads[best], map: 0, im: 0 }); let p = 0; const nx = () => win[p++];
   r.no = +nx() || null; r.grp = nx() || null; r.variant = nx() || null; r.sinif = +nx() || null;
-  for (const a of r.answers) { a.c = a.c.replace(/./g, nx); a.k = a.k.map(nx); a.m = a.m.replace(/./g, nx); a.w = a.w.map(() => { const v = nx(); return v === '' ? null : +v; }); }
+  for (const a of r.answers) { a.c = a.c.replace(/./g, nx); a.k = a.k.map(nx); a.m = nx(); a.w = a.w.map(() => { const v = nx(); return v === '' ? null : +v; }); }
   return r;
 }
 export function toImage(im, map) { const f = flatten(im, map, 4), c = document.createElement('canvas'); c.width = f.w; c.height = f.h; c.getContext('2d').putImageData(new ImageData(f.d, f.w, f.h), 0, 0); return c.toDataURL('image/jpeg', .75); }

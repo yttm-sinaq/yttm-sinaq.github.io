@@ -1,5 +1,6 @@
 // Cavab kartının şəkildən oxunması. Hər şey telefonun özündə hesablanır, şəkil heç yerə göndərilmir.
 import { CORNERS, CORNER, CARD } from './card.js';
+import { mStr } from './model.js?v=5';
 
 const GR = ['1', '2', '3', '4'], ALT = ['Rİ', 'RK', 'DT', 'TC'], DIG = '0123456789.';
 export function toGray(d, w, h) {
@@ -197,6 +198,13 @@ function marks(im, map, H) {
     if (s >= LO + .06) flags.push({ ...at, t: 'pozulub' });
     return i;
   };
+  // 27-ci sual: bir sətirdə bir neçə dairə ola bilər
+  const pickMany = (list, at) => {
+    const v = list.map(fill), m = Math.max(...v);
+    if (m < T) { const i = pick(list, at); return i < 0 ? '' : 'abcde'[i]; }
+    let o = ''; v.forEach((x, i) => { if (x >= T && x > m * .62) o += 'abcde'[i]; else if (x >= LO + .06) flags.push({ ...at, t: 'pozulub' }); });
+    return o;
+  };
   const ds = CARD.no.map((c, q) => pick(c, { p: 'no', q }));
   const no = ds.every((d) => d >= 0) ? +ds.join('') || null : null;
   const v = pick(CARD.variant, { p: 'variant' }), si = pick(CARD.sinif, { p: 'sinif' }), g = pick(CARD.qrup, { p: 'qrup' }), a = pick(CARD.alt, { p: 'alt' });
@@ -207,7 +215,7 @@ function marks(im, map, H) {
   const answers = CARD.subjects.map((s, S) => ({
     c: s.c.map((l, q) => { const i = pick(l, { p: 'c', s: S, q }); return i === -1 ? '-' : i === -2 ? '*' : 'ABCDE'[i]; }).join(''),
     k: s.k.map((g, q) => g.map((l) => { const i = pick(l, { p: 'k', s: S, q }); return i === -1 ? ' ' : i === -2 ? '*' : DIG[i]; }).join('').trim().replace(/ +/g, () => { flags.push({ p: 'k', s: S, q, t: 'boşluq' }); return ''; })),
-    m: s.m.map((l) => { const i = pick(l, { p: 'm', s: S, q: 0 }); return i === -1 ? '-' : i === -2 ? '*' : 'abcde'[i]; }).join(''),
+    m: mStr(s.m.map((l) => pickMany(l, { p: 'm', s: S, q: 0 }))),
     w: s.w.map((l, q) => { const i = pick(l, { p: 'w', s: S, q }); return i < 0 ? null : i; }),
   }));
   return { ok: true, no, grp, variant: v < 0 ? null : 'AB'[v], sinif: si < 0 ? null : [10, 11][si], answers, flags };
