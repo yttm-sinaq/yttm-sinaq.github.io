@@ -4,5 +4,5 @@
 
 - `cavab-karti.pdf`: çap olunan kart. `js/card.js` bu PDF-in ölçülərindən çıxarılıb; kart dəyişsə, o da yenilənməlidir.
 - `js/omr.js`: şəkildən oxuma. `js/model.js`: qruplar, fənlər, bal. `js/scan.js`: kamera. `js/app.js`: səhifələr.
-- `db/schema.sql`, sonra `db/002-sagird-qeydiyyati.sql`: Supabase bazası. Cədvəllər `yttm` sxemindədir və yalnız `yttm_*` funksiyaları ilə açılır.
+- `db/schema.sql`, sonra `db/002-…` və `db/003-…`: Supabase bazası. Cədvəllər `yttm` sxemindədir və yalnız `yttm_*` funksiyaları ilə açılır.
 - `js/config.js`: Supabase ünvanı və açıq (publishable) açar.

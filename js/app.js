@@ -38,16 +38,21 @@ function printPage(html) {
 function home(code = '') {
   document.title = 'YTTM sınaq nəticələri';
   app.innerHTML = `<header class="top"><a class="brand" href="#">${brand}</a></header><main>
-  <div class="two"><form class="box" id="lk"><h1>Nəticəni öyrən</h1><p class="mut">Müəllimin verdiyi sınaq kodunu və iş nömrəni yaz.</p>
-    <label class="f">Sınaq kodu<input type="text" name="c" value="${esc(code)}" maxlength="6" autocapitalize="characters" autocomplete="off" required></label>
+  <div class="two"><form class="box" id="lk"><h1>Nəticəni öyrən</h1><p class="mut">Sınağın adını müəllimin dediyi kimi yaz, sonra iş nömrəni.</p>
+    <label class="f">Sınağın adı<input type="text" name="c" maxlength="120" placeholder="Sınaq 1" autocomplete="off" required></label>
     <label class="f">İş nömrəsi<input type="text" name="n" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" autocomplete="off" required></label>
     <button class="b p big">Nəticəyə bax</button><button type="button" class="link" id="jn">İş nömrəm yoxdur, qeydiyyatdan keçim</button></form>
   <div class="box" id="au"></div></div><div id="out"></div></main>`;
-  $('#lk').onsubmit = (e) => { e.preventDefault(); const f = e.target; run(async () => {
-    const r = await rpc('lookup', { p_code: f.c.value, p_no: +f.n.value }); const out = $('#out');
-    if (r.error) { out.innerHTML = `<p class="note err">${esc(r.error)}</p>`; return; }
-    out.innerHTML = `<div class="box"><p class="mut">${esc(r.exam.title)}, ${dateAz(r.exam.exam_date)}</p>${head(r.result, r.name)}${summary(score(r.exam, r.result))}${legend}${cardView(r.exam, r.result)}</div>`; out.scrollIntoView({ behavior: 'smooth' });
-  }, f.querySelector('button')); };
+  // müəllimin linki ilə gələndə sınaq məlumdur, yalnız iş nömrəsi yazılır
+  let linked = null; const F = $('#lk');
+  if (code) rpc('lookup', { p_code: code, p_no: null }).then((r) => { if (!F.isConnected || F.c.value) return; if (r.exam) { linked = { code, title: r.exam.title }; F.c.value = r.exam.title; } else $('#out').innerHTML = `<p class="note err">${esc(r.error)}</p>`; }).catch(() => {});
+  const show = (r) => { const out = $('#out');
+    if (r.error) out.innerHTML = `<p class="note err">${esc(r.error)}</p>`;
+    else if (r.choices) { out.innerHTML = `<div class="box"><h2>Hansı sınaq səninkidir?</h2><p class="mut">Bu adda bir neçə sınaq var. Müəllimə və tarixə baxıb seç.</p><div class="list">${r.choices.map((x) => `<button class="item" data-ch="${esc(x.code)}"><span class="grow"><b>${esc(x.title)}</b><br><span class="sm mut">${esc(x.teacher)}, ${dateAz(x.exam_date)}</span></span></button>`).join('')}</div></div>`;
+      out.querySelectorAll('[data-ch]').forEach((b) => { b.onclick = () => run(async () => show(await rpc('lookup', { p_code: b.dataset.ch, p_no: +F.n.value })), b); }); } else
+      out.innerHTML = `<div class="box"><p class="mut"><b>${esc(r.exam.title)}</b>, ${dateAz(r.exam.exam_date)}<br>Müəllim: ${esc(r.exam.teacher || '')}</p>${head(r.result, r.name)}${summary(score(r.exam, r.result))}${legend}${cardView(r.exam, r.result)}</div>`;
+    out.scrollIntoView({ behavior: 'smooth' }); };
+  F.onsubmit = (e) => { e.preventDefault(); const t = F.c.value.trim(), no = +F.n.value; run(async () => show(linked && linked.title === t ? await rpc('lookup', { p_code: linked.code, p_no: no }) : await rpc('find', { p_title: t, p_no: no })), F.querySelector('button')); };
   const mine = store.get('mynos', []); if (mine.length === 1) $('[name=n]').value = no5(mine[0].no);
   $('#jn').onclick = () => { const d = dialog(`${dh('Qeydiyyat')}<p>Müəllimin göndərdiyi linkə vur və ya qeydiyyat kodunu bura yaz.</p><form class="list"><label class="f">Qeydiyyat kodu<input type="text" name="c" maxlength="6" minlength="6" autocapitalize="characters" autocomplete="off" required></label><button class="b p">Davam et</button></form>`); $('form', d).onsubmit = (e) => { e.preventDefault(); d.close(); location.hash = 'q/' + e.target.c.value.trim().toUpperCase(); }; };
   authBox('in'); if (code) $('[name=n]').focus();
@@ -216,9 +221,9 @@ saveKeys.now = () => saving;
 /* ---------- paylaşma və tənzimləmə ---------- */
 function setTab() {
   const link = `${location.origin}${location.pathname}#n/${exam.code}`, pen = exam.settings?.penalty !== false;
-  $('#eb').innerHTML = `<div class="box"><h2>Şagirdlər nəticəni görsün</h2><p class="mut">Açıq olanda şagird sınaq kodunu və iş nömrəsini yazıb balını, düz və səhv cavablarını görür. Soyadın yalnız baş hərfi göstərilir.</p>
+  $('#eb').innerHTML = `<div class="box"><h2>Şagirdlər nəticəni görsün</h2><p class="mut">Açıq olanda şagird sınağın adını və iş nömrəsini yazıb balını, düz və səhv cavablarını görür. Soyadın yalnız baş hərfi göstərilir.</p>
     <div><button class="b ${exam.is_public ? '' : 'p'}" id="pu">${exam.is_public ? 'Nəticələri bağla' : 'Nəticələri aç'}</button></div>
-    ${exam.is_public ? `<div class="note ok">Sınaq kodu: <b class="num" style="font-size:1.25rem;letter-spacing:.08em">${exam.code}</b></div><label class="f">Şagirdlərə göndəriləcək link<input type="text" readonly value="${esc(link)}"></label><div><button class="b" id="cp">Linki kopyala</button></div>` : ''}</div>
+    ${exam.is_public ? `<div class="note ok">Şagird bu adı yazır: <b style="font-size:1.25rem">${esc(exam.title)}</b><br><span class="sm">Böyük-kiçik hərf və boşluq fərq etmir. Adı aşağıda dəyişə bilərsiniz.</span></div><label class="f">Və ya link göndərin, onda ad özü yazılır<input type="text" readonly value="${esc(link)}"></label><div><button class="b" id="cp">Linki kopyala</button></div>` : ''}</div>
   <div class="box"><h2>Sınağın ayarları</h2><form class="list" id="ed"><label class="f">Ad<input type="text" name="t" value="${esc(exam.title)}" maxlength="120" required></label><label class="f">Tarix<input type="date" name="d" value="${exam.exam_date}" required></label>
     <label class="row"><input type="checkbox" name="p" ${pen ? 'checked' : ''} style="width:22px;height:22px"><span class="grow">Qapalı suallarda 4 səhv 1 düzü aparsın (DİM qaydası)</span></label><div class="row sp"><button class="b">Saxla</button><button type="button" class="b d" id="de">Sınağı sil</button></div></form></div>`;
   const patch = (p, m) => async () => { Object.assign(exam, await auth('exam_update', { p_id: exam.id, p_patch: p })); examPage(); toast(m); };
