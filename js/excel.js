@@ -1,45 +1,25 @@
-import { SUBS, COEF, score, no5, dateAz, mText } from './model.js?v=5';
+import { SUBS, sub, isB, groupsOf, specs, maxOf, score, no5, dateAz } from './model.js?v=6';
 let lib;
 const load = () => lib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/exceljs.min.js'; s.onload = () => ok(window.ExcelJS); s.onerror = () => { lib = null; no(new Error('Excel hissəsi yüklənmədi, interneti yoxlayın')); }; document.head.append(s); });
 const C = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
 const head = (ws) => { const r = ws.getRow(1); r.font = { bold: true, color: { argb: 'FFFFFFFF' } }; r.fill = C('FF17203A'); r.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; r.height = 34; ws.views = [{ state: 'frozen', ySplit: 1, xSplit: 3 }]; };
 const page = (ws) => { Object.assign(ws.pageSetup, { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' }); };
 const safe = (v) => (/^[=+@-]/.test(v) ? "'" + v : v); // ad düstur kimi oxunmasın
+const p2 = (v) => Math.round((v + 1e-9) * 100) / 100;
+// yalnız fənlər üzrə bal və ümumi bal: hər qrup öz səhifəsində
 export async function buildWorkbook(ExcelJS, exam, results, who) {
   const wb = new ExcelJS.Workbook(); wb.creator = 'YTTM sınaq nəticələri';
-  const rows = results.map((r) => ({ r, sc: score(exam, r), s: who(r.work_no) })).sort((a, b) => b.sc.total - a.sc.total);
-  const note = (x) => [x.sc.unmarked ? 'yazılı tam yoxlanmayıb' : '', x.sc.noKey ? 'cavab açarı natamamdır' : ''].filter(Boolean).join(', ');
-  const p2 = (v) => Math.round((v + 1e-9) * 100) / 100;
-  // adın qabağında hər fənnin balı, sonra ümumi bal
+  const rows = results.map((r) => ({ r, sc: score(exam, r), s: who(r.work_no) })).sort((a, b) => b.sc.total - a.sc.total), max = maxOf(exam);
   const main = (name, rs, heads, grp) => {
-    const ws = wb.addWorksheet(name);
-    ws.columns = [['Yer', 6], ['İş nömrəsi', 11], ['Ad, soyad', 32], ...(grp ? [['Qrup', 12]] : []), ...heads.map((h) => [h, 15]), ['Ümumi bal (400)', 13], ['Düz', 7], ['Səhv', 7], ['Boş', 7], ['Variant', 9], ['Sinif', 7], ['Siyahı', 18], ['Qeyd', 30]].map(([header, width]) => ({ header, width }));
-    rs.forEach((x, i) => ws.addRow([i + 1, no5(x.r.work_no), safe(x.s?.full_name || ''), ...(grp ? [SUBS.find((s) => s.id === x.r.grp).label] : []), ...x.sc.subjects.map((s) => p2(s.points)), x.sc.total, x.sc.right, x.sc.wrong, x.sc.blank, x.r.variant, x.r.sinif, safe(x.s?.list || ''), note(x)]));
-    const t = (grp ? 5 : 4) + heads.length; for (let c = t - heads.length; c <= t; c++) ws.getColumn(c).alignment = { horizontal: 'center' };
-    ws.getColumn(t).numFmt = '0.0'; ws.getColumn(t).font = { bold: true }; head(ws); page(ws); return ws;
+    const ws = wb.addWorksheet(name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+    ws.columns = [['Yer', 6], ['İş nömrəsi', 12], ['Ad, soyad', 34], ...(grp ? [['Qrup', 12]] : []), ...heads.map((h) => [h, 17]), [`Ümumi bal (${max})`, 15]].map(([header, width]) => ({ header, width }));
+    rs.forEach((x, i) => ws.addRow([i + 1, no5(x.r.work_no), safe(x.s?.full_name || ''), ...(grp ? [sub(x.r.grp).label] : []), ...x.sc.subjects.map((s) => p2(s.points)), x.sc.total]));
+    const t = (grp ? 5 : 4) + heads.length; for (let c = 1; c <= t; c++) if (c !== 3) ws.getColumn(c).alignment = { horizontal: 'center' };
+    ws.getColumn(t).numFmt = '0.0'; ws.getColumn(t).font = { bold: true }; head(ws); border(ws); page(ws); if (heads.length < 4 && !grp) ws.pageSetup.orientation = 'portrait'; return ws;
   };
-  const groups = SUBS.filter((g) => rows.some((x) => x.r.grp === g.id));
+  const groups = groupsOf(exam).filter((g) => rows.some((x) => x.r.grp === g.id));
   if (groups.length > 1) main('Hamısı', rows, ['1-ci fənn (150)', '2-ci fənn (150)', '3-cü fənn (100)'], true);
-  for (const g of SUBS) {
-    const rs = rows.filter((x) => x.r.grp === g.id); if (!rs.length) continue;
-    main(g.label, rs, g.subjects.map((f, i) => `${f} (${COEF[i] * 100})`));
-    const ws = wb.addWorksheet(`${g.label} ətraflı`);
-    ws.columns = [['Yer', 6], ['İş nömrəsi', 11], ['Ad, soyad', 32], ['Variant', 9], ...g.subjects.flatMap((f) => [[`${f}: düz`, 11], [`${f}: səhv`, 11], [`${f}: boş`, 11], [`${f}: kodlaşdırılan (5)`, 14], [`${f}: yazılı (3)`, 11], [`${f}: nisbi bal`, 12]]), ['Ümumi bal (400)', 13]].map(([header, width]) => ({ header, width }));
-    rs.forEach((x, i) => ws.addRow([i + 1, no5(x.r.work_no), safe(x.s?.full_name || ''), x.r.variant, ...x.sc.subjects.flatMap((s) => [s.right, s.wrong, s.blank, s.coded, Math.round(s.written * 100) / 100, s.rel]), x.sc.total]));
-    head(ws); ws.getRow(1).height = 48; page(ws);
-    const wa = wb.addWorksheet(`${g.label} cavablar`);
-    wa.columns = [{ header: 'İş nömrəsi', width: 11 }, { header: 'Ad, soyad', width: 32 }, { header: 'Variant', width: 9 }, ...[...Array(90)].map((_, i) => ({ header: String(i + 1), width: i % 30 === 26 ? 17 : i % 30 > 21 ? 9 : 4.5 }))];
-    for (const x of rs) {
-      const v = [], st = [];
-      x.sc.subjects.forEach((s, i) => { const a = x.r.answers[i];
-        [...a.c].forEach((c, q) => { v.push(c === '-' ? '' : c); st.push(s.c[q]); }); a.k.forEach((k, q) => { v.push(k); st.push(s.k[q]); });
-        v.push(mText(a.m)); st.push(s.m);
-        a.w.forEach((w) => { v.push(w == null ? '' : ['0', '1/3', '1/2', '2/3', '1'][w]); st.push(''); }); });
-      const row = wa.addRow([no5(x.r.work_no), safe(x.s?.full_name || ''), x.r.variant, ...v]);
-      st.forEach((s, i) => { const c = row.getCell(i + 4); c.alignment = { horizontal: 'center' }; if (s === 'right') c.fill = C('FFBDEBCF'); if (s === 'wrong') c.fill = C('FFF7BFBF'); });
-    }
-    head(wa);
-  }
+  for (const g of groups) main(isB(exam) ? 'Nəticələr' : g.label, rows.filter((x) => x.r.grp === g.id), specs(exam, g.id).map((S) => `${S.name} (${S.max})`));
   return wb;
 }
 async function download(wb, name) {
@@ -60,11 +40,11 @@ export async function exportList(name, students) {
 }
 // admin: bütün müəllimlərin bütün nəticələri bir cədvəldə
 export async function exportAll(rows) {
-  const X = await load(), wb = new X.Workbook(), ws = wb.addWorksheet('Bütün nəticələr'), p2 = (v) => Math.round((v + 1e-9) * 100) / 100;
-  ws.columns = [['Müəllim', 28], ['Məktəb', 22], ['Sınaq', 20], ['Tarix', 12], ['İş nömrəsi', 11], ['Ad, soyad', 32], ['Siyahı', 16], ['Qrup', 12], ['Variant', 9], ['1-ci fənn', 17], ['Bal (150)', 9], ['2-ci fənn', 17], ['Bal (150)', 9], ['3-cü fənn', 17], ['Bal (100)', 9], ['Ümumi bal (400)', 12], ['Düz', 7], ['Səhv', 7], ['Boş', 7]].map(([header, width]) => ({ header, width }));
+  const X = await load(), wb = new X.Workbook(), ws = wb.addWorksheet('Bütün nəticələr');
+  ws.columns = [['Müəllim', 28], ['Sınaq', 24], ['Tarix', 12], ['İş nömrəsi', 11], ['Ad, soyad', 32], ['Qrup', 13], ['1-ci fənn', 17], ['Bal', 9], ['2-ci fənn', 17], ['Bal', 9], ['3-cü fənn', 17], ['Bal', 9], ['Ümumi bal', 12]].map(([header, width]) => ({ header, width }));
   [...rows].sort((a, b) => a.teacher.full_name.localeCompare(b.teacher.full_name, 'az') || (a.exam.exam_date < b.exam.exam_date ? 1 : a.exam.exam_date > b.exam.exam_date ? -1 : 0) || a.exam.title.localeCompare(b.exam.title, 'az') || b.sc.total - a.sc.total)
-    .forEach((x) => ws.addRow([safe(x.teacher.full_name), safe(x.teacher.school || ''), safe(x.exam.title), dateAz(x.exam.exam_date), no5(x.r.work_no), safe(x.s?.full_name || ''), safe(x.s?.list || ''), SUBS.find((s) => s.id === x.r.grp).label, x.r.variant, ...x.sc.subjects.flatMap((s) => [s.name, p2(s.points)]), x.sc.total, x.sc.right, x.sc.wrong, x.sc.blank]));
-  ws.getColumn(16).font = { bold: true }; ws.getColumn(16).numFmt = '0.0'; head(ws); ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: { row: 1, column: 19 } }; border(ws); page(ws);
+    .forEach((x) => ws.addRow([safe(x.teacher.full_name), safe(x.exam.title), dateAz(x.exam.exam_date), no5(x.r.work_no), safe(x.s?.full_name || ''), sub(x.r.grp).label, ...x.sc.subjects.flatMap((s) => [s.name, p2(s.points)]), x.sc.total]));
+  ws.getColumn(13).font = { bold: true }; ws.getColumn(13).numFmt = '0.0'; head(ws); ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: { row: 1, column: 13 } }; border(ws); page(ws);
   await download(wb, 'Bütün müəllimlərin nəticələri');
 }
 

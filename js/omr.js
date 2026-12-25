@@ -1,6 +1,7 @@
-// Cavab kartının şəkildən oxunması. Hər şey telefonun özündə hesablanır, şəkil heç yerə göndərilmir.
+// Cavab kartının şəkildən oxunması. Hər şey cihazın özündə hesablanır.
 import { CORNERS, CORNER, CARD } from './card.js';
-import { mStr } from './model.js?v=5';
+import { mStr, isB, KINDS, kindOf } from './model.js?v=6';
+import { layout, codeBits, COL } from './bcard.js?v=13';
 
 const GR = ['1', '2', '3', '4'], ALT = ['Rİ', 'RK', 'DT', 'TC'], DIG = '0123456789.';
 export function toGray(d, w, h) {
@@ -109,17 +110,21 @@ function fitScore(im, pts, dx, dy) {
   return s / w;
 }
 const local = (H, b) => { const [u, v] = H(b[0], b[1]), [a, c] = H(b[0] + 1, b[1]), [d, e] = H(b[0], b[1] + 1); return { u, v, ax: a - u, ay: c - v, bx: d - u, by: e - v, r: b[2], t: DIR }; };
-const BLOCKS = (() => {
-  const o = [], add = (l) => { const n = l.length; o.push({ x: l.reduce((s, b) => s + b[0], 0) / n, y: l.reduce((s, b) => s + b[1], 0) / n, b: n > 18 ? l.filter((_, i) => i % Math.ceil(n / 18) === 0) : l }); };
-  add(CARD.no.flatMap((c) => c.slice(0, 5))); add(CARD.no.flatMap((c) => c.slice(5)));
-  add([...CARD.variant, ...CARD.sinif]); add(CARD.qrup); add(CARD.alt);
-  for (const s of CARD.subjects) {
-    for (const [a, b] of [[0, 4], [4, 8], [8, 11], [11, 15], [15, 19], [19, 22]]) add(s.c.slice(a, b).flat());
+const blocksOf = (G) => {
+  const o = [], add = (l) => { const n = l.length; if (n) o.push({ x: l.reduce((s, b) => s + b[0], 0) / n, y: l.reduce((s, b) => s + b[1], 0) / n, b: n > 18 ? l.filter((_, i) => i % Math.ceil(n / 18) === 0) : l }); };
+  add(G.no.flatMap((c) => c.slice(0, 5))); add(G.no.flatMap((c) => c.slice(5)));
+  add([...G.variant, ...(G.sinif || [])]); add(G.qrup || []); add(G.alt || []);
+  for (const s of G.subjects) {
+    if (G === CARD) for (const [a, b] of [[0, 4], [4, 8], [8, 11], [11, 15], [15, 19], [19, 22]]) add(s.c.slice(a, b).flat());
+    else { // buraxılış: yaxın sətirlər bir blokdur
+      let l = []; for (const q of s.c) { const p = l[l.length - 1]; if (p && (l.length > 3 || q[0][0] !== p[0][0] || q[0][1] - p[0][1] > 12)) { add(l.flat()); l = []; } l.push(q); } add(l.flat());
+    }
     for (const g of s.k) { add(g.flatMap((c) => c.slice(0, 5))); add(g.flatMap((c) => c.slice(6))); }
-    add(s.m.flat()); add(s.w.flat());
+    add(s.m.flat()); add(s.w.flat()); add((s.t || []).flat());
   }
   return o;
-})();
+};
+const BLOCKS = blocksOf(CARD), made = new WeakMap(), blocks = (G) => { if (G === CARD) return BLOCKS; if (!made.has(G)) made.set(G, blocksOf(G)); return made.get(G); };
 const basis = (x, y) => { x = (x - 105) / 105; y = (y - 148) / 148; return [1, x, y, x * x, x * y, y * y, x * x * y, x * y * y, y * y * y]; };
 function solve(A, b) {
   const n = b.length; A = A.map((r, i) => [...r, b[i]]);
@@ -137,10 +142,10 @@ function polyfit(p, k) {
   return (x, y) => basis(x, y).reduce((s, f, i) => s + f * c[i], 0);
 }
 // Kağızın əyriliyini düzəldir: hər blokun faktiki yerini tapıb hamar sürüşmə sahəsi qurur
-function align(im, H) {
+function align(im, H, BL) {
   let fx = () => 0, fy = () => 0, q = 0;
   for (const [span, step] of [[1.5, .5], [.75, .25], [.3, .15]]) {
-    const p = BLOCKS.map((B) => {
+    const p = BL.map((B) => {
       const cx = fx(B.x, B.y), cy = fy(B.x, B.y), pts = B.b.map((b) => local(H, b)); let best = -9, bx = 0, by = 0;
       for (let dx = -span; dx <= span + .01; dx += step) for (let dy = -span; dy <= span + .01; dy += step) { const s = fitScore(im, pts, cx + dx, cy + dy) - .004 * (dx * dx + dy * dy); if (s > best) { best = s; bx = dx; by = dy; } }
       return { x: B.x, y: B.y, dx: cx + bx, dy: cy + by, w: Math.max(.001, best) ** 2, s: best };
@@ -151,27 +156,70 @@ function align(im, H) {
   return { map: (x, y) => H(x + fx(x, y), y + fy(x, y)), q };
 }
 
-/* {ok:false, why} — 'corners': kart tam görünmür, 'blur': aydın deyil.
-   {ok:true, no, grp, variant, sinif, answers, flags, corners, map} */
-export function readCard(im) {
-  const sq = squares(im);
-  if (sq.length < 4) return { ok: false, why: 'corners' };
-  const probe = BLOCKS.filter((_, i) => i % 3 === 0); let best = null;
+// künc kvadratlarının mümkün yerləşmələri: dörd dönmə ilə
+function* poses(im) {
+  const sq = squares(im); if (sq.length < 4) return;
   for (const { q } of quads(sq)) for (let rot = 0; rot < 4; rot++) {
     const c = [0, 1, 2, 3].map((i) => q[(i + rot) % 4]);
     const wd = Math.hypot(c[0].x - c[1].x, c[0].y - c[1].y), ht = Math.hypot(c[1].x - c[2].x, c[1].y - c[2].y);
     if (ht < wd * 1.02) continue;
-    const H = homography(CORNERS, c); if (!H) continue;
+    const H = homography(CORNERS, c); if (H) yield { H, c };
+  }
+}
+function bestPose(im, P, probe) {
+  let best = null;
+  for (const { H, c } of P) {
     let s = 0; for (const B of probe) { const p = B.b.slice(0, 8).map((b) => local(H, b)); let m = -9; for (const dx of [-.8, -.4, 0, .4, .8]) for (const dy of [-.8, -.4, 0, .4, .8]) m = Math.max(m, fitScore(im, p, dx, dy)); s += m; }
     s /= probe.length; if (!best || s > best.s) best = { s, H, c };
   }
+  return best;
+}
+/* {ok:false, why} — 'corners': kart tam görünmür, 'blur': aydın deyil.
+   {ok:true, page:1, no, grp, variant, sinif, answers, flags, corners, map} */
+export function readCard(im, P = [...poses(im)]) {
+  const best = bestPose(im, P, BLOCKS.filter((_, i) => i % 3 === 0));
   if (!best || best.s < .05) return { ok: false, why: 'corners' };
-  const { map, q } = align(im, best.H);
+  const { map, q } = align(im, best.H, BLOCKS);
   if (q < .1) return { ok: false, why: best.s < .1 ? 'corners' : 'blur', corners: best.c };
-  return { ...marks(im, map, best.H), map, corners: best.c, q };
+  return { ...marks(im, map, best.H, CARD), page: 1, map, corners: best.c, q };
+}
+/* Blokun arxa üzü: 3×3 çərçivə. Yuxarı-aşağı istiqamət «Cavab:» xəttindən bilinir: o, çərçivənin altından 2,5 mm yuxarıdadır.
+   Kağız əyilə bilər, ona görə hər parça öz sürüşməsini tapır. */
+function backScore(im, H) {
+  const v = [], seg = (x0, x1, y, k) => { let s = 0, w = 0; for (let i = 0; i < 11; i++) { const f = i / 10, x = x0 + (x1 - x0) * f, yy = y + k * (f - .5), at = (Y) => { const [u, z] = H(x, Y); return px(im, u, z); }, o = Math.max(at(yy - .9), at(yy + .9)); s += o - at(yy); w += o; } return s / w; };
+  for (const s of COL) for (const [a, b] of [[17, 36], [37, 56]]) for (const y of [101.6, 193.3]) {
+    let m = -9, d0 = 0, k0 = 0; for (let d = -3.6; d <= 3.61; d += .2) for (const k of [-.6, 0, .6]) { const q = Math.min(seg(s + a, s + b, y + d, k), seg(s + a, s + b, y + 2.1 + d, k)); if (q > m) { m = q; d0 = d; k0 = k; } }
+    const near = (z) => Math.max(...[-.4, -.2, 0, .2, .4].map((e) => seg(s + a, s + b, z + d0 + e, k0)));
+    v.push({ m, up: near(y - 2.5) - near(y + 4.5) });
+  }
+  const med = (f) => { const o = v.map(f).sort((x, y) => x - y); return (o[5] + o[6]) / 2; };
+  return { frame: med((x) => x.m), up: med((x) => x.up) };
+}
+/* Sınağın növünə görə istənilən səhifəni oxuyur: page 1 cavab kartı, 2+ yazılı vərəq.
+   Blokun arxa üzündə iş nömrəsi yoxdur: {page:2, no:null, back:true} */
+export function readPage(im, exam) {
+  const P = [...poses(im)]; if (!P.length) return { ok: false, why: 'corners' };
+  if (!isB(exam)) {
+    const r = readCard(im, P); if (r.ok) return r;
+    if (r.why === 'blur') return r;
+    let b = null; for (const { H, c } of P) { const e = backScore(im, H); if (e.frame > .07 && e.up > .06 && (!b || e.frame + e.up > b.e)) b = { e: e.frame + e.up, H, c }; }
+    if (b) return { ok: true, page: 2, no: null, back: true, corners: b.c, map: b.H, flags: [] };
+    return r;
+  }
+  const G = layout(exam), no = blocks(G.front).slice(0, 2), best = bestPose(im, P, no);
+  if (!best || best.s < .06) return { ok: false, why: 'corners' };
+  // nömrə cədvəlinə görə kiçik sürüşmə
+  let sx = 0, sy = 0, m = -9; const pts = no.map((B) => B.b.map((b) => local(best.H, b))); for (let dx = -1.4; dx <= 1.41; dx += .2) for (let dy = -1.4; dy <= 1.41; dy += .2) { const s = fitScore(im, pts[0], dx, dy) + fitScore(im, pts[1], dx, dy); if (s > m) { m = s; sx = dx; sy = dy; } }
+  if (m / 2 < .1) return { ok: false, why: 'blur', corners: best.c };
+  const near = (x, y) => best.H(x + sx, y + sy), R = reader(im, near, best.H), bits = G.head.code.map((o) => (R.fill(o) > .5 ? 1 : 0)), page = bits[0] * 4 + bits[1] * 2 + bits[2];
+  if (!page || codeBits(page)[3] !== bits[3] || page > G.sheets.length + 1) return { ok: false, why: 'kind', corners: best.c };
+  if (page > 1) { const f = [], no5 = G.head.no.map((c, q) => R.pick(c, { p: 'no', q }, f)); return { ok: true, page, no: no5.every((d) => d >= 0) ? +no5.join('') || null : null, corners: best.c, map: best.H, flags: f }; }
+  const { map, q } = align(im, best.H, blocks(G.front)); if (q < .1) return { ok: false, why: 'blur', corners: best.c };
+  return { ...marks(im, map, best.H, G.front, KINDS[kindOf(exam)].sinif), page: 1, map, corners: best.c, q };
 }
 
-function marks(im, map, H) {
+const T = .36, LO = .2;
+function reader(im, map, H) {
   const cache = new Map();
   const cell = (i, j) => { // 12 mm-lik xanada kağızın ağlığı
     const k = i * 100 + j; if (cache.has(k)) return cache.get(k);
@@ -189,8 +237,7 @@ function marks(im, map, H) {
     for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { if (i * i + j * j > 9.5) continue; const [u, v] = map(x + i / 3 * R, y + j / 3 * R); s += px(im, u, v); c++; }
     const w = paper(x, y), d = (w - s / c) / (w * (1 - br)); return (d - base) / (1 - base);
   };
-  const T = .36, LO = .2, flags = [];
-  const pick = (list, at) => {
+  const pick = (list, at, flags) => {
     const v = list.map(fill), o = v.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0]), [m, i] = o[0], s = o[1][0];
     if (m < LO) return -1;
     if (m < T) { if (m - s < .1) return -1; flags.push({ ...at, t: 'zəif' }); return i; }
@@ -198,6 +245,10 @@ function marks(im, map, H) {
     if (s >= LO + .06) flags.push({ ...at, t: 'pozulub' });
     return i;
   };
+  return { fill, pick };
+}
+function marks(im, map, H, G, sinif) {
+  const R = reader(im, map, H), { fill } = R, flags = [], pick = (l, at) => R.pick(l, at, flags);
   // 27-ci sual: bir sətirdə bir neçə dairə ola bilər
   const pickMany = (list, at) => {
     const v = list.map(fill), m = Math.max(...v);
@@ -205,25 +256,36 @@ function marks(im, map, H) {
     let o = ''; v.forEach((x, i) => { if (x >= T && x > m * .62) o += 'abcde'[i]; else if (x >= LO + .06) flags.push({ ...at, t: 'pozulub' }); });
     return o;
   };
-  const ds = CARD.no.map((c, q) => pick(c, { p: 'no', q }));
+  const ds = G.no.map((c, q) => pick(c, { p: 'no', q }));
   const no = ds.every((d) => d >= 0) ? +ds.join('') || null : null;
-  const v = pick(CARD.variant, { p: 'variant' }), si = pick(CARD.sinif, { p: 'sinif' }), g = pick(CARD.qrup, { p: 'qrup' }), a = pick(CARD.alt, { p: 'alt' });
-  let grp = null;
+  const v = pick(G.variant, { p: 'variant' }), old = G === CARD, si = old ? pick(G.sinif, { p: 'sinif' }) : -1, g = old ? pick(G.qrup, { p: 'qrup' }) : -1, a = old ? pick(G.alt, { p: 'alt' }) : -1;
+  let grp = old ? null : 'B';
   if (g === 1 || g === 3) grp = GR[g];
   else if (g === 0 && (a === 0 || a === 1)) grp = '1' + ALT[a];
   else if (g === 2 && a >= 2) grp = '3' + ALT[a];
-  const answers = CARD.subjects.map((s, S) => ({
+  const answers = G.subjects.map((s, S) => ({
     c: s.c.map((l, q) => { const i = pick(l, { p: 'c', s: S, q }); return i === -1 ? '-' : i === -2 ? '*' : 'ABCDE'[i]; }).join(''),
     k: s.k.map((g, q) => g.map((l) => { const i = pick(l, { p: 'k', s: S, q }); return i === -1 ? ' ' : i === -2 ? '*' : DIG[i]; }).join('').trim().replace(/ +/g, () => { flags.push({ p: 'k', s: S, q, t: 'boşluq' }); return ''; })),
-    m: mStr(s.m.map((l) => pickMany(l, { p: 'm', s: S, q: 0 }))),
-    w: s.w.map((l, q) => { const i = pick(l, { p: 'w', s: S, q }); return i < 0 ? null : i; }),
+    ...(old ? { m: mStr(s.m.map((l) => pickMany(l, { p: 'm', s: S, q: 0 }))) } : {}),
+    ...(s.t?.length ? { t: s.t.map((l) => { const i = pick(l, { p: 't', s: S, q: 0 }); return i === -1 ? '-' : i === -2 ? '*' : 'AB'[i]; }).join('') } : {}),
+    w: old ? s.w.map((l, q) => { const i = pick(l, { p: 'w', s: S, q }); return i < 0 ? null : i; }) : Array(G.wn[S]).fill(null),
   }));
-  return { ok: true, no, grp, variant: v < 0 ? null : 'AB'[v], sinif: si < 0 ? null : [10, 11][si], answers, flags };
+  return { ok: true, no, grp, variant: v < 0 ? null : 'AB'[v], sinif: old ? (si < 0 ? null : [10, 11][si]) : sinif, answers, flags };
 }
 
 // müəllimin gözlə yoxlaması üçün düzəldilmiş kart şəkli
 export function flatten(im, map, scale = 4) {
-  const w = 210 * scale, h = 297 * scale, d = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const [u, v] = map(x / scale, y / scale), p = px(im, u, v), i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = p; d[i + 3] = 255; }
+  // koordinat hər 16 pikseldən bir hesablanır, arası xətti doldurulur: tam hesabdan qat-qat sürətlidir
+  const w = 210 * scale, h = 297 * scale, d = new Uint8ClampedArray(w * h * 4), Q = 16, gw = Math.ceil(w / Q) + 1, gh = Math.ceil(h / Q) + 1, U = new Float32Array(gw * gh), V = new Float32Array(gw * gh);
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const [u, v] = map(i * Q / scale, j * Q / scale); U[j * gw + i] = u; V[j * gw + i] = v; }
+  const { g, w: W, h: H } = im;
+  for (let y = 0; y < h; y++) {
+    const j = (y / Q) | 0, b = y / Q - j;
+    for (let x = 0, k = y * w * 4; x < w; x++, k += 4) {
+      const i = (x / Q) | 0, a = x / Q - i, n = j * gw + i, u = (U[n] * (1 - a) + U[n + 1] * a) * (1 - b) + (U[n + gw] * (1 - a) + U[n + gw + 1] * a) * b, v = (V[n] * (1 - a) + V[n + 1] * a) * (1 - b) + (V[n + gw] * (1 - a) + V[n + gw + 1] * a) * b;
+      let p = 200; if (u >= 0 && v >= 0 && u < W - 1 && v < H - 1) { const X = u | 0, Y = v | 0, e = u - X, f = v - Y, m = Y * W + X; p = (g[m] * (1 - e) + g[m + 1] * e) * (1 - f) + (g[m + W] * (1 - e) + g[m + W + 1] * e) * f; }
+      d[k] = d[k + 1] = d[k + 2] = p; d[k + 3] = 255;
+    }
+  }
   return { d, w, h };
 }

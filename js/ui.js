@@ -1,8 +1,8 @@
 // Panelin ortaq hissələri: lövhə, avatar, tarix lövhəciyi, iş nömrəsi xanaları, balların paylanması, açıq/tünd fon
 import { store } from './api.js?v=2';
 import { calm } from './fx.js?v=12';
-import { esc } from './view.js?v=11';
-import { no5 } from './model.js?v=5';
+import { esc } from './view.js?v=13';
+import { no5 } from './model.js?v=6';
 
 /* ---------- açıq və tünd fon ---------- */
 const sys = matchMedia('(prefers-color-scheme: dark)');
@@ -48,7 +48,7 @@ export const band = (title, sub, { stats = [], acts = '', back = '', av = '', ta
 export const empty = (text) => `<div class="box empty"><svg viewBox="0 0 96 74" width="96" height="74" aria-hidden="true"><rect x="1" y="1" width="94" height="72" rx="8"/>${[0, 1, 2].map((r) => [0, 1, 2, 3, 4].map((c) => `<circle cx="${18 + c * 15}" cy="${19 + r * 18}" r="5.4"${c === [1, 3, 2][r] ? ' class="f"' : ''}/>`).join('')).join('')}</svg><p>${text}</p></div>`;
 export const skel = `<div class="rows sk" role="status" aria-label="Yüklənir">${[62, 44, 53].map((w) => `<div><i></i><span style="width:${w}%"></span></div>`).join('')}</div>`;
 // hər dairə bir şagirddir, sütunlar 50 ballıq aralıqdır
-export function histo(vals) {
-  const b = Array(8).fill(0); vals.forEach((v) => { b[Math.max(0, Math.min(7, Math.floor(v / 50)))]++; }); const u = Math.ceil(Math.max(...b) / 8);
-  return `<figure class="hs"><figcaption><b>Balların paylanması</b><span class="sm mut">${u === 1 ? 'Hər dairə bir şagirddir' : `Hər dairə ${u} şagirdə qədərdir`}</span></figcaption><div class="hb">${b.map((n, i) => { const t = `${i * 50}–${(i + 1) * 50} bal: ${n} şagird`; return `<div class="hc" tabindex="0" role="img" aria-label="${t}" data-tip="${t}"><div>${'<i></i>'.repeat(Math.ceil(n / u))}</div><span>${i * 50}</span></div>`; }).join('')}<em>400</em></div></figure>`;
+export function histo(vals, max = 400) {
+  const N = max / 50, b = Array(N).fill(0); vals.forEach((v) => { b[Math.max(0, Math.min(N - 1, Math.floor(v / 50)))]++; }); const u = Math.ceil(Math.max(...b) / 8);
+  return `<figure class="hs"><figcaption><b>Balların paylanması</b><span class="sm mut">${u === 1 ? 'Hər dairə bir şagirddir' : `Hər dairə ${u} şagirdə qədərdir`}</span></figcaption><div class="hb" style="grid-template-columns:repeat(${N},1fr)">${b.map((n, i) => { const t = `${i * 50}–${(i + 1) * 50} bal: ${n} şagird`; return `<div class="hc" tabindex="0" role="img" aria-label="${t}" data-tip="${t}"><div>${'<i></i>'.repeat(Math.ceil(n / u))}</div><span>${i * 50}</span></div>`; }).join('')}<em>${max}</em></div></figure>`;
 }
