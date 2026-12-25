@@ -1,6 +1,6 @@
 // Kamera ekranı: kart kadra düşən kimi oxunur, iki dəfə eyni oxunanda qəbul edilir.
 import { toGray, readCard, flatten } from './omr.js?v=5';
-import { esc } from './view.js?v=5';
+import { esc } from './view.js?v=9';
 let ac;
 export function beep(ok = true) {
   try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = ok ? 1150 : 330; g.gain.setValueAtTime(.18, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + (ok ? .16 : .4)); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + .4); } catch { /* səssiz */ }

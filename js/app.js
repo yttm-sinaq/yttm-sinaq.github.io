@@ -1,8 +1,9 @@
 import { rpc, auth, store, NetError } from './api.js?v=2';
 import { GROUPS, SUBS, sub, score, getKey, keyState, keyLeft, parseKey, cleanNum, fmt, fmt2, no5, dateAz, LETTERS, VARIANTS, COEF, mRows, mToggle } from './model.js?v=5';
-import { esc, summary, cardView, legend, head } from './view.js?v=5';
+import { esc, summary, cardView, legend, head } from './view.js?v=9';
 import { exportExcel, exportList, exportAll, readNames } from './excel.js?v=8';
-import { openScanner } from './scan.js?v=5';
+import { openScanner } from './scan.js?v=9';
+import { brand, mark, field, tilt, countUp, onView, demo, scenes } from './fx.js?v=9';
 
 const app = document.getElementById('app'), tst = document.getElementById('toast');
 // V: adminin baxdığı başqa müəllimin məlumatı (yalnız oxumaq üçün)
@@ -19,7 +20,6 @@ async function run(fn, btn) {
     return undefined;
   } finally { if (btn) btn.disabled = false; }
 }
-const brand = '<i></i><i></i><span>YTTM sınaq nəticələri</span>';
 const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = { exams: ic('<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="9" cy="8.5" r="1.4"/><circle cx="9" cy="13" r="1.4" fill="currentColor"/><path d="M13 8.5h3M13 13h3M8 17.5h8"/>'), students: ic('<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.4-3.3 2.6-5 5.5-5s5.1 1.7 5.5 5M15.5 5.2a3.2 3.2 0 0 1 0 5.6M17.2 14.4c1.9.7 3.1 2.2 3.3 4.6"/>'),
   teachers: ic('<path d="M3 9.2 12 5l9 4.2-9 4.2z"/><path d="M7 11.4v4.4c1.4 1.3 3 1.9 5 1.9s3.6-.6 5-1.9v-4.4M21 9.2v5"/>'), me: ic('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-3.9 3.2-6 7-6s6.4 2.1 7 6"/>'), edit: ic('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>'), del: ic('<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.3 11v5M13.7 11v5"/>') };
@@ -43,17 +43,23 @@ function printPage(html) {
 function home(code = '') {
   document.title = 'YTTM sınaq nəticələri';
   // iş nömrəsi yazıldıqca kartdakı kimi dairələr dolur
-  const art = `<svg class="grid5" viewBox="0 0 132 268" role="img" aria-label="Cavab kartında iş nömrəsi belə doldurulur"><rect width="132" height="268" rx="5" fill="#fff"/>${[[6, 6], [118, 6], [6, 254], [118, 254]].map(([x, y]) => `<rect x="${x}" y="${y}" width="8" height="8" fill="#14224a"/>`).join('')}${[0, 1, 2, 3, 4].map((c) => `<rect x="${16.5 + c * 21}" y="22" width="16" height="20" rx="2" fill="none" stroke="#14224a" stroke-width="1.3"/><text class="dg" data-dg="${c}" x="${24.5 + c * 21}" y="37.5"></text>${[...Array(10)].map((_, d) => `<circle data-dc="${c}.${d}" cx="${24.5 + c * 21}" cy="${56 + d * 20.4}" r="8"/><text x="${24.5 + c * 21}" y="${59.8 + d * 20.4}">${d}</text>`).join('')}`).join('')}</svg>`;
-  app.innerHTML = `<div class="hero"><header class="htop"><a class="brand" href="#">${brand}</a></header>
+  const art = `<div class="cardfx"><svg class="grid5" viewBox="0 0 132 268" role="img" aria-label="Cavab kartında iş nömrəsi belə doldurulur"><rect width="132" height="268" rx="5" fill="#fff"/>${[[6, 6], [118, 6], [6, 254], [118, 254]].map(([x, y]) => `<rect x="${x}" y="${y}" width="8" height="8" fill="#14224a"/>`).join('')}${[0, 1, 2, 3, 4].map((c) => `<rect x="${16.5 + c * 21}" y="22" width="16" height="20" rx="2" fill="none" stroke="#14224a" stroke-width="1.3"/><text class="dg" data-dg="${c}" x="${24.5 + c * 21}" y="37.5"></text>${[...Array(10)].map((_, d) => `<circle data-dc="${c}.${d}" cx="${24.5 + c * 21}" cy="${56 + d * 20.4}" r="8"/><text x="${24.5 + c * 21}" y="${59.8 + d * 20.4}">${d}</text>`).join('')}`).join('')}<path class="lockon" d="M3 3h126v262H3z"/></svg><i class="ray"></i><div class="chip"><b>363,6</b><span>bal</span></div></div>`;
+  // açılış hər dəfə yox, brauzer açıldıqdan sonra bir dəfə oynayır; toxunanda ötürülür
+  let intro = false; try { intro = !sessionStorage.getItem('yttm_intro'); sessionStorage.setItem('yttm_intro', '1'); } catch { /* bir dəfə də göstərilməsin */ }
+  app.innerHTML = `<div class="hero ${intro ? 'wait' : ''}"><canvas class="fld" aria-hidden="true"></canvas><p class="nmd" aria-hidden="true">${['Yeni', 'Təmayüllü', 'Tədris', 'Modeli'].map((w, i) => `<span style="--i:${i}"><b>${w[0]}</b>${w.slice(1)}</span>`).join(' ')}</p><header class="htop"><a class="brand" href="#">${brand}</a><button class="tl" id="tl">Müəllim girişi</button></header>
   <div class="hin"><div class="htxt"><h1>Sınaq nəticəni öyrən</h1><p>Sınağın adını müəllimin dediyi kimi yaz, sonra iş nömrəni. Balını, düz və səhv cavablarını görəcəksən.</p></div>${art}
     <form class="box" id="lk">
     <label class="f">Sınağın adı<input type="text" name="c" maxlength="120" placeholder="Sınaq 1" autocomplete="off" required></label>
     <label class="f">İş nömrəsi<input type="text" name="n" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="10001" autocomplete="off" required></label>
     <button class="b p big">Nəticəyə bax</button><button type="button" class="link" id="jn">İş nömrəm yoxdur, qeydiyyatdan keçim</button></form></div></div>
-  <main class="pub"><div id="out"></div><div class="tch"><div class="ttxt"><h2>Müəllimlər üçün</h2><p class="mut">90 suallıq blok sınağını telefonla yoxlayın.</p><ol><li><b>Kartı çap edin.</b> Şagird iş nömrəsini və cavablarını dairələrdə doldurur.</li><li><b>Telefonla skan edin.</b> Ad, bal və səhvlər dərhal çıxır.</li><li><b>Nəticəni götürün.</b> Fənn balları ilə Excel, çap və ya şagirdə link.</li></ol></div>
-  <div class="box" id="au"></div></div></main><footer>YTTM sınaq nəticələri</footer>`;
-  const fillArt = () => { const v = $('[name=n]').value.replace(/\D/g, ''); app.querySelectorAll('[data-dg]').forEach((t) => { t.textContent = v[t.dataset.dg] || ''; }); app.querySelectorAll('[data-dc]').forEach((c) => { const [i, d] = c.dataset.dc.split('.'); c.classList.toggle('on', v[i] === d); }); };
-  $('[name=n]').oninput = fillArt;
+  <main class="pub"><div id="out"></div><div class="tch"><div class="ttxt"><h2>Müəllimlər üçün</h2><p class="lead">90 suallıq blok sınağını telefonla yoxlayın. Bir kart bir neçə saniyə çəkir, balı sayt özü hesablayır.</p></div><div class="box" id="au"></div></div>
+  <ol class="steps"><li>${scenes[0]}<b>Kartı çap edin</b><span>Şagird iş nömrəsini və cavablarını dairələrdə doldurur.</span></li><li>${scenes[1]}<b>Telefonla skan edin</b><span>Ad, bal və səhvlər dərhal çıxır.</span></li><li>${scenes[2]}<b>Nəticəni götürün</b><span>Fənn balları ilə Excel, çap və ya şagirdə link.</span></li></ol></main><footer>YTTM, Yeni Təmayüllü Tədris Modeli. Sınaq nəticələri</footer>`;
+  const setNo = (v) => { app.querySelectorAll('[data-dg]').forEach((t) => { t.textContent = v[t.dataset.dg] || ''; }); app.querySelectorAll('[data-dc]').forEach((c) => { const [i, d] = c.dataset.dc.split('.'); c.classList.toggle('on', v[i] === d); }); };
+  let typed = false; const fillArt = () => setNo($('[name=n]').value.replace(/\D/g, ''));
+  $('[name=n]').oninput = () => { typed = true; $('.cardfx').classList.remove('beam', 'done'); fillArt(); };
+  const hero = $('.hero'), fx = $('.cardfx'); field(hero, $('.fld'), intro, () => { hero.classList.remove('wait'); hero.classList.add('ready'); if (!typed && !$('[name=n]').value) demo(fx, setNo, () => !typed && !$('[name=n]').value); });
+  tilt(hero, fx); onView([...app.querySelectorAll('.steps li')]); app.querySelectorAll('.steps li').forEach((l) => { l.onpointerenter = () => { if (!l.classList.contains('in') || l.dataset.b) return; l.dataset.b = 1; l.classList.remove('in'); void l.offsetWidth; l.classList.add('in'); setTimeout(() => { delete l.dataset.b; }, 3200); }; });
+  $('#tl').onclick = () => { $('#au').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => $('#au input')?.focus({ preventScroll: true }), 500); };
   // müəllimin linki ilə gələndə sınaq məlumdur, yalnız iş nömrəsi yazılır
   let linked = null; const F = $('#lk');
   if (code) rpc('lookup', { p_code: code, p_no: null }).then((r) => { if (!F.isConnected || F.c.value) return; if (r.exam) { linked = { code, title: r.exam.title }; F.c.value = r.exam.title; } else $('#out').innerHTML = `<p class="note err">${esc(r.error)}</p>`; }).catch(() => {});
@@ -62,6 +68,7 @@ function home(code = '') {
     else if (r.choices) { out.innerHTML = `<div class="box"><h2>Hansı sınaq səninkidir?</h2><p class="mut">Bu adda bir neçə sınaq var. Müəllimə və tarixə baxıb seç.</p><div class="list">${r.choices.map((x) => `<button class="item" data-ch="${esc(x.code)}"><span class="grow"><b>${esc(x.title)}</b><span class="sm mut">${esc(x.teacher)}, ${dateAz(x.exam_date)}</span></span></button>`).join('')}</div></div>`;
       out.querySelectorAll('[data-ch]').forEach((b) => { b.onclick = () => run(async () => show(await rpc('lookup', { p_code: b.dataset.ch, p_no: +F.n.value })), b); }); } else
       out.innerHTML = `<div class="box"><p class="mut"><b>${esc(r.exam.title)}</b>, ${dateAz(r.exam.exam_date)}<br>Müəllim: ${esc(r.exam.teacher || '')}</p>${head(r.result, r.name)}${summary(score(r.exam, r.result))}${legend}${cardView(r.exam, r.result)}</div>`;
+    if (r.result) { out.firstElementChild.classList.add('reveal'); countUp(out.querySelector('.big'), 1300); }
     out.scrollIntoView({ behavior: 'smooth' }); };
   F.onsubmit = (e) => { e.preventDefault(); const t = F.c.value.trim(), no = +F.n.value; run(async () => show(linked && linked.title === t ? await rpc('lookup', { p_code: linked.code, p_no: no }) : await rpc('find', { p_title: t, p_no: no })), F.querySelector('button')); };
   const mine = store.get('mynos', []); if (mine.length === 1) $('[name=n]').value = no5(mine[0].no); fillArt();
@@ -118,7 +125,7 @@ function shell(body, active) {
   const t = [['exams', 'Sınaqlar'], ['students', 'Şagirdlər'], ...(D.me.role === 'admin' ? [['teachers', 'Müəllimlər']] : []), ['me', 'Hesab']];
   app.innerHTML = `<div class="app"><header class="top"><button class="brand" data-t="exams">${brand}</button></header>
   <aside class="side"><button class="brand" data-t="exams">${brand}</button><nav class="tabs" aria-label="Bölmələr">${t.map(([k, l]) => `<button data-t="${k}" aria-current="${k === active}">${IC[k]}<span>${l}</span>${k === 'teachers' && D.pending ? `<em>${D.pending}</em>` : ''}</button>`).join('')}</nav><div class="usr"><b>${esc(D.me.full_name)}</b><span>${D.me.role === 'admin' ? 'Admin' : 'Müəllim'}</span></div></aside>
-  <main>${queueNote()}${body}</main></div>`;
+  <main class="${shell.k === (shell.k = active + location.hash) ? '' : 'enter'}">${queueNote()}${body}</main></div>`;
   app.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.t; exam = null; V = null; location.hash = 'panel'; panel(); }; });
 }
 function panel() { ({ exams: exams, students, teachers, me: account }[ui.tab] || exams)(); }
