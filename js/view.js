@@ -5,7 +5,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export function summary(sc) {
   return `<div class="score"><span class="big num">${fmt(sc.total)}</span><span class="mut">/ ${sc.max} bal</span></div>
   <div class="d40" role="img" aria-label="${fmt(sc.total)} bal, 400-dən">${[...Array(40)].map((_, i) => `<i style="--i:${i};--f:${Math.max(0, Math.min(1, sc.total / 10 - i)).toFixed(2)}"></i>`).join('')}</div>
-  <div class="subs">${sc.subjects.map((s) => `<div><div class="row sp"><b>${esc(s.name)}</b><b class="num">${fmt(s.rel)}</b></div>
+  <div class="subs">${sc.subjects.map((s) => `<div><div class="row sp"><b>${esc(s.name)}</b><b class="num">${fmt(s.rel)}</b></div><i class="sb2" style="--w:${Math.max(0, Math.min(100, s.rel)).toFixed(1)}%"></i>
     <div class="sm mut num">Düz ${s.right}, səhv ${s.wrong}, boş ${s.blank}<br>Kodlaşdırılan ${s.coded}/5, yazılı ${s.unmarked === 3 ? 'yoxlanmayıb' : fmt(Math.round(s.written * 100) / 100) + '/3'}<br>Əmsal ${fmt(s.coef)} → ${fmt2(s.points)} bal</div></div>`).join('')}</div>`;
 }
 // edit: müəllim dairəyə toxunub oxunan cavabı düzəldə bilir

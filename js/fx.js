@@ -52,8 +52,9 @@ export function field(hero, cv, intro, onReady) {
     if (f > .01 && r > .01) { const d = S * r; x.globalAlpha = Math.min(1, f); x.drawImage(sprite(col, 0), p.x - d / 2, p.y - d / 2, d, d); }
     x.globalAlpha = 1;
   };
-  const LINE = '#3a4f92', ANS = '#7f98e0';
-  const paintAll = () => { x.clearRect(0, 0, W, H); for (const p of C) dot(p, .34, p.v * .55, .4 + .6 * p.v, '#4d72e6', LINE); };
+  const LINE = '#3a4f92', ANS = '#7f98e0'; let ring = LINE, fill = '#4d72e6'; // canlı meydanın rəngi açıq/tünd fondan gəlir
+  const tint = () => { const c = getComputedStyle(hero); ring = c.getPropertyValue('--dot').trim() || LINE; fill = c.getPropertyValue('--dotf').trim() || '#4d72e6'; };
+  const paintAll = () => { x.clearRect(0, 0, W, H); for (const p of C) dot(p, .34, p.v * .55, .4 + .6 * p.v, fill, ring); };
   const frame = (now) => {
     raf = 0; if (!live) return; if (!t0) t0 = now; const t = (now - t0) / 1000;
     if (mode === 'intro') {
@@ -76,12 +77,13 @@ export function field(hero, cv, intro, onReady) {
       for (const p of C) {
         const near = ptr ? cl(1 - Math.hypot(p.x - ptr.x, p.y - ptr.y) / (S * 3.6)) : 0; p.hold = Math.max(0, p.hold - dt); p.to = Math.max(near, p.hold > 0 ? .55 : 0);
         const n = p.v + (p.to - p.v) * Math.min(1, dt * (p.to > p.v ? 14 : 3.2)); if (Math.abs(n - p.v) < .004) continue; p.v = n < .008 ? 0 : n;
-        x.clearRect(p.x - S / 2, p.y - S / 2, S, S); dot(p, .34, p.v * .8, .4 + .6 * p.v, '#4d72e6', LINE);
+        x.clearRect(p.x - S / 2, p.y - S / 2, S, S); dot(p, .34, p.v * .8, .4 + .6 * p.v, fill, ring);
       }
     }
     raf = requestAnimationFrame(frame);
   };
   const run = () => { if (!raf && live) raf = requestAnimationFrame(frame); };
+  tint(); if (mode === 'live') addEventListener('yttm-theme', function th() { if (!hero.isConnected) { removeEventListener('yttm-theme', th); return; } tint(); paintAll(); });
   size(); if (soft && mode === 'live') { paintAll(); go(); return () => {}; }
   if (mode === 'live') { paintAll(); go(); }
   const skip = () => { if (mode === 'intro' && !ready) { live = false; go(); } };
