@@ -48,13 +48,24 @@ async function download(wb, name) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 export const exportExcel = async (exam, results, who) => download(await buildWorkbook(await load(), exam, results, who), `${exam.title} ${dateAz(exam.exam_date)}`);
+const border = (ws) => ws.eachRow((row) => row.eachCell((c) => { c.border = Object.fromEntries(['top', 'left', 'bottom', 'right'].map((k) => [k, { style: 'thin', color: { argb: 'FFBCC5D6' } }])); }));
+// siyahı və müəllim sütunları yalnız verilibsə yazılır
 export async function exportList(name, students) {
-  const X = await load(), wb = new X.Workbook(), ws = wb.addWorksheet('İş nömrələri');
-  ws.columns = [['№', 6], ['Ad, soyad', 38], ['İş nömrəsi', 14]].map(([header, width]) => ({ header, width }));
-  students.forEach((s, i) => ws.addRow([i + 1, safe(s.full_name), no5(s.work_no)])); head(ws); ws.views = [{ state: 'frozen', ySplit: 1 }];
-  ws.getColumn(3).font = { bold: true }; ws.getColumn(3).alignment = { horizontal: 'center' }; ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  ws.eachRow((row) => row.eachCell((c) => { c.border = Object.fromEntries(['top', 'left', 'bottom', 'right'].map((k) => [k, { style: 'thin', color: { argb: 'FFBCC5D6' } }])); }));
-  page(ws); ws.pageSetup.orientation = 'portrait'; await download(wb, `${name} iş nömrələri`);
+  const X = await load(), wb = new X.Workbook(), ws = wb.addWorksheet('İş nömrələri'), T = students.some((s) => s.teacher), L = students.some((s) => s.list !== undefined);
+  ws.columns = [['№', 6], ...(T ? [['Müəllim', 30]] : []), ['Ad, soyad', 38], ...(L ? [['Siyahı', 20]] : []), ['İş nömrəsi', 14]].map(([header, width]) => ({ header, width }));
+  students.forEach((s, i) => ws.addRow([i + 1, ...(T ? [safe(s.teacher)] : []), safe(s.full_name), ...(L ? [safe(s.list || '')] : []), no5(s.work_no)])); const n = ws.columnCount;
+  ws.getColumn(n).font = { bold: true }; ws.getColumn(n).alignment = { horizontal: 'center' }; head(ws); ws.views = [{ state: 'frozen', ySplit: 1 }];
+  border(ws); if (students.length) ws.autoFilter = { from: 'A1', to: { row: 1, column: n } };
+  page(ws); if (!T) ws.pageSetup.orientation = 'portrait'; await download(wb, `${name} iş nömrələri`);
+}
+// admin: bütün müəllimlərin bütün nəticələri bir cədvəldə
+export async function exportAll(rows) {
+  const X = await load(), wb = new X.Workbook(), ws = wb.addWorksheet('Bütün nəticələr'), p2 = (v) => Math.round((v + 1e-9) * 100) / 100;
+  ws.columns = [['Müəllim', 28], ['Məktəb', 22], ['Sınaq', 20], ['Tarix', 12], ['İş nömrəsi', 11], ['Ad, soyad', 32], ['Siyahı', 16], ['Qrup', 12], ['Variant', 9], ['1-ci fənn', 17], ['Bal (150)', 9], ['2-ci fənn', 17], ['Bal (150)', 9], ['3-cü fənn', 17], ['Bal (100)', 9], ['Ümumi bal (400)', 12], ['Düz', 7], ['Səhv', 7], ['Boş', 7]].map(([header, width]) => ({ header, width }));
+  [...rows].sort((a, b) => a.teacher.full_name.localeCompare(b.teacher.full_name, 'az') || (a.exam.exam_date < b.exam.exam_date ? 1 : a.exam.exam_date > b.exam.exam_date ? -1 : 0) || a.exam.title.localeCompare(b.exam.title, 'az') || b.sc.total - a.sc.total)
+    .forEach((x) => ws.addRow([safe(x.teacher.full_name), safe(x.teacher.school || ''), safe(x.exam.title), dateAz(x.exam.exam_date), no5(x.r.work_no), safe(x.s?.full_name || ''), safe(x.s?.list || ''), SUBS.find((s) => s.id === x.r.grp).label, x.r.variant, ...x.sc.subjects.flatMap((s) => [s.name, p2(s.points)]), x.sc.total, x.sc.right, x.sc.wrong, x.sc.blank]));
+  ws.getColumn(16).font = { bold: true }; ws.getColumn(16).numFmt = '0.0'; head(ws); ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: { row: 1, column: 19 } }; border(ws); page(ws);
+  await download(wb, 'Bütün müəllimlərin nəticələri');
 }
 
 // ---------- Excel faylından adlar ----------

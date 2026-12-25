@@ -1,15 +1,17 @@
 import { rpc, auth, store, NetError } from './api.js?v=2';
 import { GROUPS, SUBS, sub, score, getKey, keyState, keyLeft, parseKey, cleanNum, fmt, fmt2, no5, dateAz, LETTERS, VARIANTS, COEF, mRows, mToggle } from './model.js?v=5';
 import { esc, summary, cardView, legend, head } from './view.js?v=5';
-import { exportExcel, exportList, readNames } from './excel.js?v=5';
+import { exportExcel, exportList, exportAll, readNames } from './excel.js?v=8';
 import { openScanner } from './scan.js?v=5';
 
 const app = document.getElementById('app'), tst = document.getElementById('toast');
-let D = null, exam = null, results = [], ui = { tab: 'exams', et: 'res', g: '1', v: 'A', f: 0, fg: '', fl: '', fs: '', list: null }, scanning = false;
+// V: adminin baxdığı başqa müəllimin məlumatı (yalnız oxumaq üçün)
+let D = null, V = null, exam = null, results = [], ui = { tab: 'exams', tt: 'list', vt: 'exams', et: 'res', g: '1', v: 'A', f: 0, fg: '', fl: '', fs: '', list: null }, scanning = false;
 const $ = (s, r = app) => r.querySelector(s);
 let tt; const toast = (m) => { tst.textContent = m; tst.classList.add('s'); clearTimeout(tt); tt = setTimeout(() => tst.classList.remove('s'), 3400); };
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
-const who = (no) => { const s = D?.students.find((x) => x.work_no === no); return s ? { ...s, list: D.lists.find((l) => l.id === s.list_id)?.name || '' } : null; };
+const find = (d, no) => { const s = d?.students.find((x) => x.work_no === no); return s ? { ...s, list: d.lists.find((l) => l.id === s.list_id)?.name || '' } : null; };
+const who = (no) => find(V || D, no);
 async function run(fn, btn) {
   if (btn) btn.disabled = true;
   try { return await fn(); } catch (e) {
@@ -18,6 +20,9 @@ async function run(fn, btn) {
   } finally { if (btn) btn.disabled = false; }
 }
 const brand = '<i></i><i></i><span>YTTM sınaq nəticələri</span>';
+const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC = { exams: ic('<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="9" cy="8.5" r="1.4"/><circle cx="9" cy="13" r="1.4" fill="currentColor"/><path d="M13 8.5h3M13 13h3M8 17.5h8"/>'), students: ic('<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.4-3.3 2.6-5 5.5-5s5.1 1.7 5.5 5M15.5 5.2a3.2 3.2 0 0 1 0 5.6M17.2 14.4c1.9.7 3.1 2.2 3.3 4.6"/>'),
+  teachers: ic('<path d="M3 9.2 12 5l9 4.2-9 4.2z"/><path d="M7 11.4v4.4c1.4 1.3 3 1.9 5 1.9s3.6-.6 5-1.9v-4.4M21 9.2v5"/>'), me: ic('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-3.9 3.2-6 7-6s6.4 2.1 7 6"/>'), edit: ic('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>'), del: ic('<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.3 11v5M13.7 11v5"/>') };
 
 /* ---------- pəncərələr ---------- */
 function dialog(html, wide) {
@@ -37,23 +42,29 @@ function printPage(html) {
 /* ---------- ana səhifə ---------- */
 function home(code = '') {
   document.title = 'YTTM sınaq nəticələri';
-  app.innerHTML = `<header class="top"><a class="brand" href="#">${brand}</a></header><main>
-  <div class="two"><form class="box" id="lk"><h1>Nəticəni öyrən</h1><p class="mut">Sınağın adını müəllimin dediyi kimi yaz, sonra iş nömrəni.</p>
+  // iş nömrəsi yazıldıqca kartdakı kimi dairələr dolur
+  const art = `<svg class="grid5" viewBox="0 0 132 268" role="img" aria-label="Cavab kartında iş nömrəsi belə doldurulur"><rect width="132" height="268" rx="5" fill="#fff"/>${[[6, 6], [118, 6], [6, 254], [118, 254]].map(([x, y]) => `<rect x="${x}" y="${y}" width="8" height="8" fill="#14224a"/>`).join('')}${[0, 1, 2, 3, 4].map((c) => `<rect x="${16.5 + c * 21}" y="22" width="16" height="20" rx="2" fill="none" stroke="#14224a" stroke-width="1.3"/><text class="dg" data-dg="${c}" x="${24.5 + c * 21}" y="37.5"></text>${[...Array(10)].map((_, d) => `<circle data-dc="${c}.${d}" cx="${24.5 + c * 21}" cy="${56 + d * 20.4}" r="8"/><text x="${24.5 + c * 21}" y="${59.8 + d * 20.4}">${d}</text>`).join('')}`).join('')}</svg>`;
+  app.innerHTML = `<div class="hero"><header class="htop"><a class="brand" href="#">${brand}</a></header>
+  <div class="hin"><div class="htxt"><h1>Sınaq nəticəni öyrən</h1><p>Sınağın adını müəllimin dediyi kimi yaz, sonra iş nömrəni. Balını, düz və səhv cavablarını görəcəksən.</p></div>${art}
+    <form class="box" id="lk">
     <label class="f">Sınağın adı<input type="text" name="c" maxlength="120" placeholder="Sınaq 1" autocomplete="off" required></label>
-    <label class="f">İş nömrəsi<input type="text" name="n" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" autocomplete="off" required></label>
-    <button class="b p big">Nəticəyə bax</button><button type="button" class="link" id="jn">İş nömrəm yoxdur, qeydiyyatdan keçim</button></form>
-  <div class="box" id="au"></div></div><div id="out"></div></main>`;
+    <label class="f">İş nömrəsi<input type="text" name="n" inputmode="numeric" pattern="[0-9]{1,5}" maxlength="5" placeholder="10001" autocomplete="off" required></label>
+    <button class="b p big">Nəticəyə bax</button><button type="button" class="link" id="jn">İş nömrəm yoxdur, qeydiyyatdan keçim</button></form></div></div>
+  <main class="pub"><div id="out"></div><div class="tch"><div class="ttxt"><h2>Müəllimlər üçün</h2><p class="mut">90 suallıq blok sınağını telefonla yoxlayın.</p><ol><li><b>Kartı çap edin.</b> Şagird iş nömrəsini və cavablarını dairələrdə doldurur.</li><li><b>Telefonla skan edin.</b> Ad, bal və səhvlər dərhal çıxır.</li><li><b>Nəticəni götürün.</b> Fənn balları ilə Excel, çap və ya şagirdə link.</li></ol></div>
+  <div class="box" id="au"></div></div></main><footer>YTTM sınaq nəticələri</footer>`;
+  const fillArt = () => { const v = $('[name=n]').value.replace(/\D/g, ''); app.querySelectorAll('[data-dg]').forEach((t) => { t.textContent = v[t.dataset.dg] || ''; }); app.querySelectorAll('[data-dc]').forEach((c) => { const [i, d] = c.dataset.dc.split('.'); c.classList.toggle('on', v[i] === d); }); };
+  $('[name=n]').oninput = fillArt;
   // müəllimin linki ilə gələndə sınaq məlumdur, yalnız iş nömrəsi yazılır
   let linked = null; const F = $('#lk');
   if (code) rpc('lookup', { p_code: code, p_no: null }).then((r) => { if (!F.isConnected || F.c.value) return; if (r.exam) { linked = { code, title: r.exam.title }; F.c.value = r.exam.title; } else $('#out').innerHTML = `<p class="note err">${esc(r.error)}</p>`; }).catch(() => {});
   const show = (r) => { const out = $('#out');
     if (r.error) out.innerHTML = `<p class="note err">${esc(r.error)}</p>`;
-    else if (r.choices) { out.innerHTML = `<div class="box"><h2>Hansı sınaq səninkidir?</h2><p class="mut">Bu adda bir neçə sınaq var. Müəllimə və tarixə baxıb seç.</p><div class="list">${r.choices.map((x) => `<button class="item" data-ch="${esc(x.code)}"><span class="grow"><b>${esc(x.title)}</b><br><span class="sm mut">${esc(x.teacher)}, ${dateAz(x.exam_date)}</span></span></button>`).join('')}</div></div>`;
+    else if (r.choices) { out.innerHTML = `<div class="box"><h2>Hansı sınaq səninkidir?</h2><p class="mut">Bu adda bir neçə sınaq var. Müəllimə və tarixə baxıb seç.</p><div class="list">${r.choices.map((x) => `<button class="item" data-ch="${esc(x.code)}"><span class="grow"><b>${esc(x.title)}</b><span class="sm mut">${esc(x.teacher)}, ${dateAz(x.exam_date)}</span></span></button>`).join('')}</div></div>`;
       out.querySelectorAll('[data-ch]').forEach((b) => { b.onclick = () => run(async () => show(await rpc('lookup', { p_code: b.dataset.ch, p_no: +F.n.value })), b); }); } else
       out.innerHTML = `<div class="box"><p class="mut"><b>${esc(r.exam.title)}</b>, ${dateAz(r.exam.exam_date)}<br>Müəllim: ${esc(r.exam.teacher || '')}</p>${head(r.result, r.name)}${summary(score(r.exam, r.result))}${legend}${cardView(r.exam, r.result)}</div>`;
     out.scrollIntoView({ behavior: 'smooth' }); };
   F.onsubmit = (e) => { e.preventDefault(); const t = F.c.value.trim(), no = +F.n.value; run(async () => show(linked && linked.title === t ? await rpc('lookup', { p_code: linked.code, p_no: no }) : await rpc('find', { p_title: t, p_no: no })), F.querySelector('button')); };
-  const mine = store.get('mynos', []); if (mine.length === 1) $('[name=n]').value = no5(mine[0].no);
+  const mine = store.get('mynos', []); if (mine.length === 1) $('[name=n]').value = no5(mine[0].no); fillArt();
   $('#jn').onclick = () => { const d = dialog(`${dh('Qeydiyyat')}<p>Müəllimin göndərdiyi linkə vur və ya qeydiyyat kodunu bura yaz.</p><form class="list"><label class="f">Qeydiyyat kodu<input type="text" name="c" maxlength="6" minlength="6" autocapitalize="characters" autocomplete="off" required></label><button class="b p">Davam et</button></form>`); $('form', d).onsubmit = (e) => { e.preventDefault(); d.close(); location.hash = 'q/' + e.target.c.value.trim().toUpperCase(); }; };
   authBox('in'); if (code) $('[name=n]').focus();
 }
@@ -82,11 +93,12 @@ async function joinPage(code) {
 let qrLib; const loadQr = () => qrLib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = () => ok(window.qrcode); s.onerror = () => { qrLib = null; no(new Error('QR kod yüklənmədi, interneti yoxlayın')); }; document.head.append(s); });
 function authBox(mode, msg = '') {
   const b = $('#au'); const inn = mode === 'in';
+  if (store.get('token') && !msg) { b.innerHTML = `<h2>Müəllim girişi</h2><p class="mut">Bu cihazda artıq daxil olmusunuz.</p><a class="b p" href="#panel">Panelə keç</a>`; return; }
   b.innerHTML = `<h2>${inn ? 'Müəllim girişi' : 'Müəllim qeydiyyatı'}</h2>${msg}<form class="list">
     ${inn ? '' : `<label class="f">Ad, soyad<input type="text" name="fn" maxlength="120" autocomplete="name" required></label><label class="f">Məktəb və ya kurs<input type="text" name="sc" maxlength="160"></label>`}
     <label class="f">İstifadəçi adı<input type="text" name="lg" autocapitalize="none" spellcheck="false" autocomplete="username" maxlength="80" required></label>
     <label class="f">Şifrə<input type="password" name="pw" autocomplete="${inn ? 'current' : 'new'}-password" minlength="6" required></label>
-    <button class="b p">${inn ? 'Daxil ol' : 'Qeydiyyatdan keç'}</button></form>
+    ${inn ? '' : '<p class="sm mut">Şagird siyahılarınızı və nəticələrinizi başqa müəllimlər görmür, saytın admini görür.</p>'}<button class="b p">${inn ? 'Daxil ol' : 'Qeydiyyatdan keç'}</button></form>
     <button class="link" data-sw>${inn ? 'Hesabım yoxdur, qeydiyyatdan keçim' : 'Hesabım var, daxil olum'}</button>${inn ? '<p class="sm mut">Şifrəni unutmusunuzsa, admin yenisini təyin edə bilər.</p>' : ''}`;
   $('[data-sw]', b).onclick = () => authBox(inn ? 'up' : 'in');
   $('form', b).onsubmit = (e) => { e.preventDefault(); const f = e.target; run(async () => {
@@ -101,57 +113,71 @@ function authBox(mode, msg = '') {
 }
 
 /* ---------- panel ---------- */
-async function load() { D = await auth('data'); if (exam) exam = D.exams.find((e) => e.id === exam.id) || null; flush(); }
+async function load() { D = await auth('data'); if (exam && !V) exam = D.exams.find((e) => e.id === exam.id) || null; flush(); }
 function shell(body, active) {
-  const t = [['exams', 'Sınaqlar'], ['students', 'Şagirdlər'], ...(D.me.role === 'admin' ? [['teachers', `Müəllimlər${D.pending ? ` (${D.pending})` : ''}`]] : []), ['me', 'Hesab']];
-  app.innerHTML = `<header class="top"><button class="brand" data-t="exams">${brand}</button><span class="grow"></span><span class="sm hide">${esc(D.me.full_name)}</span></header>
-  <nav class="tabs">${t.map(([k, l]) => `<button data-t="${k}" aria-current="${k === active}">${l}</button>`).join('')}</nav><main>${queueNote()}${body}</main>`;
-  app.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.t; exam = null; location.hash = 'panel'; panel(); }; });
+  const t = [['exams', 'Sınaqlar'], ['students', 'Şagirdlər'], ...(D.me.role === 'admin' ? [['teachers', 'Müəllimlər']] : []), ['me', 'Hesab']];
+  app.innerHTML = `<div class="app"><header class="top"><button class="brand" data-t="exams">${brand}</button></header>
+  <aside class="side"><button class="brand" data-t="exams">${brand}</button><nav class="tabs" aria-label="Bölmələr">${t.map(([k, l]) => `<button data-t="${k}" aria-current="${k === active}">${IC[k]}<span>${l}</span>${k === 'teachers' && D.pending ? `<em>${D.pending}</em>` : ''}</button>`).join('')}</nav><div class="usr"><b>${esc(D.me.full_name)}</b><span>${D.me.role === 'admin' ? 'Admin' : 'Müəllim'}</span></div></aside>
+  <main>${queueNote()}${body}</main></div>`;
+  app.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.t; exam = null; V = null; location.hash = 'panel'; panel(); }; });
 }
 function panel() { ({ exams: exams, students, teachers, me: account }[ui.tab] || exams)(); }
 
 function exams() {
   shell(`<div class="row sp"><h1>Sınaqlar</h1><button class="b p" id="ne">Yeni sınaq</button></div>
-  ${D.exams.length ? `<div class="list">${D.exams.map((e) => `<button class="item" data-id="${e.id}"><span class="grow"><b>${esc(e.title)}</b><br><span class="sm mut">${dateAz(e.exam_date)}</span></span>${e.is_public ? '<span class="tag ok">Açıqdır</span>' : ''}<span class="tag num">${e.count} kart</span></button>`).join('')}</div>`
+  ${D.exams.length ? `<div class="rows">${D.exams.map((e) => `<div class="ri"><button class="item" data-id="${e.id}"><span class="grow"><b>${esc(e.title)}</b><span class="sm mut">${dateAz(e.exam_date)}, ${e.count} kart</span></span>${e.is_public ? '<span class="tag ok">Açıqdır</span>' : ''}</button><button class="ib" data-ed="${e.id}" aria-label="${esc(e.title)}: redaktə et" title="Redaktə et">${IC.edit}</button><button class="ib d" data-rm="${e.id}" aria-label="${esc(e.title)}: sil" title="Sil">${IC.del}</button></div>`).join('')}</div>`
     : `<div class="box empty"><p>Hələ sınaq yoxdur. Yeni sınaq yaradın, cavab açarlarını yazın və kartları skan edin.</p></div>`}
   <div class="box"><h2>Cavab kartı</h2><p class="mut">Hər şagird üçün bir vərəq, iki üzlü çap edin. Çapda ölçü 100% (Actual size) olsun ki, künc nişanları kəsilməsin.</p><div><a class="b" href="cavab-karti.pdf?v=2" target="_blank" rel="noopener">Kartı aç və çap et (PDF)</a></div></div>`, 'exams');
   app.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { location.hash = 'sinaq/' + b.dataset.id; }; });
+  app.querySelectorAll('[data-ed]').forEach((b) => { b.onclick = () => editExam(D.exams.find((e) => e.id === b.dataset.ed), exams); });
+  app.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => removeExam(D.exams.find((e) => e.id === b.dataset.rm), exams); });
   $('#ne').onclick = () => { const d = dialog(`${dh('Yeni sınaq')}<form class="list"><label class="f">Sınağın adı<input type="text" name="t" maxlength="120" placeholder="Sınaq 1" required></label><label class="f">Tarix<input type="date" name="d" value="${today()}" required></label><button class="b p">Yarat</button></form>`);
     $('form', d).onsubmit = (e) => { e.preventDefault(); run(async () => { const x = await auth('exam_create', { p_title: e.target.t.value, p_date: e.target.d.value }); D.exams.unshift(x); d.close(); ui.et = 'key'; location.hash = 'sinaq/' + x.id; }, $('.p', d)); }; };
 }
 
+function editExam(x, after) {
+  const d = dialog(`${dh('Sınağı redaktə et')}<form class="list"><label class="f">Sınağın adı<input type="text" name="t" maxlength="120" value="${esc(x.title)}" required></label><label class="f">Tarix<input type="date" name="d" value="${x.exam_date}" required></label>${x.is_public ? '<p class="sm mut">Şagirdlər nəticəyə yeni adla baxacaq.</p>' : ''}<button class="b p">Saxla</button></form>`);
+  $('form', d).onsubmit = (e) => { e.preventDefault(); run(async () => { await saveKeys.now(); const n = await auth('exam_update', { p_id: x.id, p_patch: { title: e.target.t.value, exam_date: e.target.d.value } }); Object.assign(x, { title: n.title, exam_date: n.exam_date }); d.close(); after(); toast('Saxlandı'); }, $('.p', d)); };
+}
+async function removeExam(x, after) {
+  if (!(await confirmBox(`«${x.title}» sınağı silinsin? Cavab açarları${x.count ? ` və skan olunmuş ${x.count} nəticə` : ''} də silinəcək. Geri qaytarmaq olmur.`, 'Sınağı sil'))) return;
+  run(async () => { await auth('exam_delete', { p_id: x.id }); D.exams = D.exams.filter((e) => e.id !== x.id); if (exam?.id === x.id) exam = null; after(); toast('Sınaq silindi'); });
+}
+
 /* ---------- sınaq ---------- */
 async function openExam(id) {
+  if (exam?.id !== id) ui.fg = ui.fl = ui.fs = '';
   exam = D.exams.find((e) => e.id === id); if (!exam) { location.hash = 'panel'; return; }
   results = []; examPage(true);
   const r = await run(() => auth('results', { p_exam: id })); if (r && exam?.id === id) { results = r; exam.count = r.length; if (!scanning) examPage(); }
 }
 function examPage(loading) {
+  if (V) { adminExam(loading); return; }
   shell(`<button class="link" style="justify-self:start" id="bk">Bütün sınaqlar</button>
-  <div class="row sp"><div><h1>${esc(exam.title)}</h1><p class="mut">${dateAz(exam.exam_date)}</p></div><button class="b p big" id="sc">Kartları skan et</button></div>
+  <div class="ph"><div class="grow"><h1>${esc(exam.title)}</h1><p class="mut">${dateAz(exam.exam_date)}</p></div><div class="row"><button class="b" id="ee">Redaktə et</button><button class="b d" id="er">Sil</button><button class="b p" id="sc">Kartları skan et</button></div></div>
   <div class="seg" role="group" aria-label="Bölmə">${[['res', 'Nəticələr'], ['key', 'Cavab açarları'], ['set', 'Şagirdlərə göstər']].map(([k, l]) => `<button data-et="${k}" aria-pressed="${ui.et === k}">${l}</button>`).join('')}</div><div id="eb" class="list"></div>`, 'exams');
-  $('#bk').onclick = () => { exam = null; location.hash = 'panel'; }; $('#sc').onclick = startScan;
+  $('#bk').onclick = () => { exam = null; location.hash = 'panel'; }; $('#sc').onclick = startScan; $('#ee').onclick = () => editExam(exam, examPage); $('#er').onclick = () => removeExam(exam, () => { location.hash = 'panel'; });
   app.querySelectorAll('[data-et]').forEach((b) => { b.onclick = () => { ui.et = b.dataset.et; examPage(); }; });
   ({ res: () => resTab(loading), key: keyTab, set: setTab })[ui.et]();
 }
 const anyKey = () => SUBS.some((s) => VARIANTS.some((v) => keyState(exam.keys, s.id, v) !== 'empty'));
 
 function resTab(loading) {
-  const b = $('#eb');
+  const b = $('#eb'), L = (V || D).lists;
   if (loading) { b.innerHTML = '<p class="empty">Nəticələr yüklənir…</p>'; return; }
-  if (!results.length) { b.innerHTML = `<div class="box empty"><p>${anyKey() ? 'Hələ kart skan olunmayıb. «Kartları skan et» düyməsini basın.' : 'Əvvəlcə «Cavab açarları» bölməsində düzgün cavabları yazın, sonra kartları skan edin.'}</p></div>`; return; }
+  if (!results.length) { b.innerHTML = `<div class="box empty"><p>${V ? 'Müəllim bu sınaqda hələ kart skan etməyib.' : anyKey() ? 'Hələ kart skan olunmayıb. «Kartları skan et» düyməsini basın.' : 'Əvvəlcə «Cavab açarları» bölməsində düzgün cavabları yazın, sonra kartları skan edin.'}</p></div>`; return; }
   b.innerHTML = `<div class="row"><select id="fg" style="width:auto" aria-label="Qrup"><option value="">Bütün qruplar</option>${SUBS.filter((s) => results.some((r) => r.grp === s.id)).map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}</select>
-    ${D.lists.length ? `<select id="fl" style="width:auto;max-width:200px" aria-label="Siyahı"><option value="">Bütün siyahılar</option>${D.lists.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>` : ''}
-    <input type="search" id="fs" class="grow" style="min-width:150px" placeholder="Ad və ya iş nömrəsi" aria-label="Axtar"><button class="b" id="pr">Çap et</button><button class="b" id="xl">Excel yüklə</button></div><div id="tb" class="list"></div>`;
+    ${L.length ? `<select id="fl" style="width:auto;max-width:200px" aria-label="Siyahı"><option value="">Bütün siyahılar</option>${L.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>` : ''}
+    <input type="search" id="fs" class="grow" style="min-width:150px" placeholder="Ad və ya iş nömrəsi" aria-label="Axtar"><button class="b" id="pr">Çap et</button><button class="b" id="xl">Excel yüklə</button></div><dl class="stats" id="st"></dl><div id="tb" class="list"></div>`;
   const rows = () => results.map((r) => ({ r, sc: score(exam, r), s: who(r.work_no) })).filter((x) => (!ui.fg || x.r.grp === ui.fg) && (!ui.fl || x.s?.list_id === ui.fl)
     && (!ui.fs || no5(x.r.work_no).includes(ui.fs) || (x.s?.full_name || '').toLocaleLowerCase('az').includes(ui.fs.toLocaleLowerCase('az')))).sort((a, c) => c.sc.total - a.sc.total);
   // hər alt qrupun fənləri fərqli olduğu üçün cədvəli də ayrıdır
   const groups = (rs) => SUBS.map((g) => ({ g, rs: rs.filter((x) => x.r.grp === g.id) })).filter((x) => x.rs.length);
-  const draw = () => { const rs = rows(), gs = groups(rs); $('#tb').innerHTML = rs.length ? gs.map(({ g, rs: q }) => `${gs.length > 1 ? `<h2>${g.label}</h2>` : ''}<div class="tw"><table class="res"><thead><tr><th class="n">Yer</th><th>Ad, soyad</th>${g.subjects.map((f, i) => `<th class="n">${esc(f)}<br>(${COEF[i] * 100})</th>`).join('')}<th class="n">Ümumi<br>(400)</th><th class="n">Düz</th><th class="n">Səhv</th><th class="n">Boş</th><th></th></tr></thead><tbody>${q.map((x, i) => `<tr class="click" data-r="${x.r.id}" tabindex="0"><td class="n">${i + 1}</td><td class="name">${x.s ? esc(x.s.full_name) : '<span class="mut">Siyahıda yoxdur</span>'}<br><span class="sm mut num">${no5(x.r.work_no)}, ${x.r.variant}</span></td>${x.sc.subjects.map((s) => `<td class="n">${fmt2(s.points)}</td>`).join('')}<td class="n"><b>${fmt(x.sc.total)}</b></td><td class="n">${x.sc.right}</td><td class="n">${x.sc.wrong}</td><td class="n">${x.sc.blank}</td><td>${x.sc.noKey ? '<span class="tag bad">Açar yoxdur</span> ' : ''}${x.r.flags.length ? `<span class="tag w">Yoxla: ${x.r.flags.length}</span> ` : ''}${x.sc.unmarked ? '<span class="tag">Yazılı qalıb</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`).join('') + `<p class="sm mut">${rs.length} nəticə, ${gs.length > 1 ? 'hər qrup öz cədvəlindədir. ' : ''}Şagirdin cavab kartını görmək üçün adına vurun.</p>` : '<p class="empty">Uyğun nəticə yoxdur.</p>';
+  const draw = () => { const rs = rows(), gs = groups(rs); $('#st').hidden = !rs.length; if (rs.length) $('#st').innerHTML = [['Yoxlanan kart', rs.length], ['Orta bal', fmt(rs.reduce((n, x) => n + x.sc.total, 0) / rs.length)], ['Ən yüksək bal', fmt(rs[0].sc.total)]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); $('#tb').innerHTML = rs.length ? gs.map(({ g, rs: q }) => `${gs.length > 1 ? `<h2>${g.label}</h2>` : ''}<div class="tw"><table class="res"><thead><tr><th class="n">Yer</th><th>Ad, soyad</th>${g.subjects.map((f, i) => `<th class="n">${esc(f)}<br>(${COEF[i] * 100})</th>`).join('')}<th class="n">Ümumi<br>(400)</th><th class="n">Düz</th><th class="n">Səhv</th><th class="n">Boş</th><th></th></tr></thead><tbody>${q.map((x, i) => `<tr class="click" data-r="${x.r.id}" tabindex="0"><td class="n">${i + 1}</td><td class="name">${x.s ? esc(x.s.full_name) : '<span class="mut">Siyahıda yoxdur</span>'}<br><span class="sm mut num">${no5(x.r.work_no)}, ${x.r.variant}</span></td>${x.sc.subjects.map((s) => `<td class="n">${fmt2(s.points)}</td>`).join('')}<td class="n"><b>${fmt(x.sc.total)}</b></td><td class="n">${x.sc.right}</td><td class="n">${x.sc.wrong}</td><td class="n">${x.sc.blank}</td><td>${x.sc.noKey ? '<span class="tag bad">Açar yoxdur</span> ' : ''}${x.r.flags.length ? `<span class="tag w">Yoxla: ${x.r.flags.length}</span> ` : ''}${x.sc.unmarked ? '<span class="tag">Yazılı qalıb</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`).join('') + `<p class="sm mut">${rs.length} nəticə${gs.length > 1 ? ', hər qrup öz cədvəlindədir' : ''}. Şagirdin cavab kartını görmək üçün adına vurun.</p>` : '<p class="empty">Uyğun nəticə yoxdur.</p>';
     app.querySelectorAll('[data-r]').forEach((t) => { t.onclick = () => resultDialog(results.find((r) => r.id === t.dataset.r)); t.onkeydown = (e) => { if (e.key === 'Enter') t.onclick(); }; }); };
   for (const k of ['fg', 'fl', 'fs']) { const e = $('#' + k); if (e) { e.value = ui[k]; if (e.value !== ui[k]) ui[k] = ''; e.oninput = () => { ui[k] = e.value.trim(); draw(); }; } else ui[k] = ''; }
   $('#pr').onclick = () => { const gs = groups(rows()); if (!gs.length) { toast('Çap üçün nəticə yoxdur'); return; }
-    printPage(gs.map(({ g, rs: q }) => `<section><h1>${esc(exam.title)}</h1><p>${dateAz(exam.exam_date)}, ${g.label}${ui.fl ? ', ' + esc(D.lists.find((l) => l.id === ui.fl)?.name || '') : ''}</p><table><thead><tr><th>№</th><th>İş nömrəsi</th><th class="l">Ad, soyad</th>${g.subjects.map((f, i) => `<th>${esc(f)} (${COEF[i] * 100})</th>`).join('')}<th>Ümumi bal (400)</th></tr></thead><tbody>${q.map((x, i) => `<tr><td>${i + 1}</td><td>${no5(x.r.work_no)}</td><td class="l">${esc(x.s?.full_name || '')}</td>${x.sc.subjects.map((s) => `<td>${fmt2(s.points)}</td>`).join('')}<td><b>${fmt(x.sc.total)}</b></td></tr>`).join('')}</tbody></table></section>`).join('')); };
+    printPage(gs.map(({ g, rs: q }) => `<section><h1>${esc(exam.title)}</h1><p>${V ? esc(V.teacher.full_name) + ', ' : ''}${dateAz(exam.exam_date)}, ${g.label}${ui.fl ? ', ' + esc(L.find((l) => l.id === ui.fl)?.name || '') : ''}</p><table><thead><tr><th>№</th><th>İş nömrəsi</th><th class="l">Ad, soyad</th>${g.subjects.map((f, i) => `<th>${esc(f)} (${COEF[i] * 100})</th>`).join('')}<th>Ümumi bal (400)</th></tr></thead><tbody>${q.map((x, i) => `<tr><td>${i + 1}</td><td>${no5(x.r.work_no)}</td><td class="l">${esc(x.s?.full_name || '')}</td>${x.sc.subjects.map((s) => `<td>${fmt2(s.points)}</td>`).join('')}<td><b>${fmt(x.sc.total)}</b></td></tr>`).join('')}</tbody></table></section>`).join('')); };
   $('#xl').onclick = (e) => run(() => exportExcel(exam, rows().map((x) => x.r), who), e.target); draw();
 }
 
@@ -163,11 +189,11 @@ function resultDialog(orig) {
   const draw = () => { const s = who(r.work_no), sc = score(exam, r), top = d.scrollTop, seen = [...new Set(r.flags.map(flagText))];
     box.innerHTML = `<div class="row hd">${head(r, s?.full_name)}<button class="x" data-x aria-label="Bağla">×</button></div>${summary(sc)}
     ${sc.noKey ? `<p class="note err">${sub(r.grp).label}, variant ${r.variant} üçün ${sc.noKey} sualın cavab açarı yazılmayıb.</p>` : ''}
-    ${seen.length ? `<div class="note"><b>Gözlə yoxlayın:</b> ${seen.slice(0, 14).map(esc).join('; ')}${seen.length > 14 ? ` və daha ${seen.length - 14}` : ''}. <button class="link" data-ok>Yoxladım, hər şey düzdür</button></div>` : ''}
-    <p class="sm mut">Səhv oxunan cavabı düzəltmək və ya yazılı suala bal vermək üçün dairəyə toxunun.</p>${legend}${cardView(exam, r, true)}
+    ${seen.length ? `<div class="note"><b>Gözlə yoxlayın:</b> ${seen.slice(0, 14).map(esc).join('; ')}${seen.length > 14 ? ` və daha ${seen.length - 14}` : ''}${V ? '' : '. <button class="link" data-ok>Yoxladım, hər şey düzdür</button>'}</div>` : ''}
+    ${V ? '' : '<p class="sm mut">Səhv oxunan cavabı düzəltmək və ya yazılı suala bal vermək üçün dairəyə toxunun.</p>'}${legend}${cardView(exam, r, !V)}
     ${images.has(r.id) ? '<details><summary><b>Kartın şəkli</b></summary><img alt="Skan olunmuş kart"></details>' : ''}
-    <div class="sub"><div class="two"><label class="f">İş nömrəsi<input type="text" inputmode="numeric" maxlength="5" data-no value="${no5(r.work_no)}"></label><div class="row" style="align-items:end"><label class="f grow">Qrup<select data-g>${SUBS.map((x) => `<option value="${x.id}" ${x.id === r.grp ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label><label class="f">Variant<select data-v>${VARIANTS.map((v) => `<option ${v === r.variant ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div></div>
-    <div class="row sp"><button class="b p" data-s ${dirty ? '' : 'disabled'}>Dəyişikliyi saxla</button><button class="b d" data-del>Nəticəni sil</button></div></div>`;
+    ${V ? '' : `<div class="sub"><div class="two"><label class="f">İş nömrəsi<input type="text" inputmode="numeric" maxlength="5" data-no value="${no5(r.work_no)}"></label><div class="row" style="align-items:end"><label class="f grow">Qrup<select data-g>${SUBS.map((x) => `<option value="${x.id}" ${x.id === r.grp ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label><label class="f">Variant<select data-v>${VARIANTS.map((v) => `<option ${v === r.variant ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div></div>
+    <div class="row sp"><button class="b p" data-s ${dirty ? '' : 'disabled'}>Dəyişikliyi saxla</button><button class="b d" data-del>Nəticəni sil</button></div></div>`}`;
     const im = $('img', box); if (im) im.src = images.get(r.id); d.scrollTop = top; };
   const ch = (f) => { f(); dirty = true; draw(); };
   const setC = (s, i, v) => s.slice(0, i) + v + s.slice(i + 1);
@@ -230,7 +256,7 @@ function setTab() {
   $('#pu').onclick = async (e) => { await saveKeys.now(); run(patch({ is_public: !exam.is_public }, exam.is_public ? 'Nəticələr bağlandı' : 'Nəticələr açıldı'), e.target); };
   if ($('#cp')) $('#cp').onclick = () => navigator.clipboard.writeText(link).then(() => toast('Link kopyalandı'), () => { $('#eb input[readonly]').select(); toast('Linki seçdim, kopyalayın'); });
   $('#ed').onsubmit = (e) => { e.preventDefault(); const f = e.target; run(patch({ title: f.t.value, exam_date: f.d.value, settings: { ...exam.settings, penalty: f.p.checked } }, 'Saxlandı')); };
-  $('#de').onclick = async () => { if (await confirmBox(`«${exam.title}» sınağı, açarları və ${exam.count} nəticəsi silinsin? Geri qaytarmaq olmur.`, 'Sınağı sil')) run(async () => { await auth('exam_delete', { p_id: exam.id }); D.exams = D.exams.filter((x) => x.id !== exam.id); exam = null; location.hash = 'panel'; }); };
+  $('#de').onclick = () => removeExam(exam, () => { location.hash = 'panel'; });
 }
 
 /* ---------- skan və internetsiz növbə ---------- */
@@ -329,32 +355,78 @@ function students() {
 }
 
 /* ---------- admin və hesab ---------- */
+const TS = { pending: '<span class="tag w">Təsdiq gözləyir</span>', active: '<span class="tag ok">Aktiv</span>', blocked: '<span class="tag bad">Bağlı</span>' };
 async function teachers() {
-  shell('<h1>Müəllimlər</h1><div id="tl"><p class="empty">Yüklənir…</p></div>', 'teachers');
+  shell(`<div class="ph"><h1 class="grow">Müəllimlər</h1><div class="row"><button class="b" id="as">Bütün şagirdlər, Excel</button><button class="b p" id="ar">Bütün nəticələr, Excel</button></div></div>
+  <div class="seg" role="group" aria-label="Bölmə">${[['list', 'Müəllimlər'], ['exams', 'Bütün sınaqlar']].map(([k, l]) => `<button data-tt="${k}" aria-pressed="${ui.tt === k}">${l}</button>`).join('')}</div><div id="tl" class="list"><p class="empty">Yüklənir…</p></div>`, 'teachers');
+  app.querySelectorAll('[data-tt]').forEach((b) => { b.onclick = () => { ui.tt = b.dataset.tt; teachers(); }; });
   const ts = await run(() => auth('admin_teachers')); if (!ts || !$('#tl')) return; D.pending = ts.filter((t) => t.status === 'pending').length;
-  const S = { pending: '<span class="tag w">Gözləyir</span>', active: '<span class="tag ok">Aktiv</span>', blocked: '<span class="tag bad">Bağlı</span>' };
-  $('#tl').className = 'list'; $('#tl').innerHTML = `<p class="mut">Yeni müəllim saytda qeydiyyatdan keçir, siz burada təsdiq edirsiniz. Hər müəllim yalnız öz sınaqlarını və şagirdlərini görür.</p>` + ts.map((t) => `<div class="box" data-id="${t.id}"><div class="row sp"><div class="grow"><b>${esc(t.full_name)}</b> ${t.role === 'admin' ? '<span class="tag">Admin</span>' : ''}<div class="sm mut">${esc(t.login)}${t.school ? ', ' + esc(t.school) : ''}</div></div>${S[t.status]}</div>${t.id === D.me.id ? '' : `<div class="row">${t.status === 'pending' ? '<button class="b s p" data-a="active">Təsdiq et</button><button class="b s d" data-a="reject">Rədd et</button>' : t.status === 'active' ? '<button class="b s" data-a="blocked">Bağla</button>' : '<button class="b s" data-a="active">Yenidən aç</button>'}${t.status === 'active' ? `<button class="b s" data-a="role">${t.role === 'admin' ? 'Adminlikdən çıxar' : 'Admin et'}</button><button class="b s" data-a="pass">Yeni şifrə</button>` : ''}</div>`}</div>`).join('');
-  app.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => { const t = ts.find((x) => x.id === b.closest('[data-id]').dataset.id), a = b.dataset.a;
-    if (a === 'pass') { const d = dialog(`${dh('Yeni şifrə')}<p>${esc(t.full_name)} üçün yeni şifrə yazın və özünə bildirin.</p><form class="list"><label class="f">Yeni şifrə<input type="text" name="p" minlength="6" autocomplete="off" required></label><button class="b p">Təyin et</button></form>`); $('form', d).onsubmit = (e) => { e.preventDefault(); run(async () => { await auth('admin_password', { p_id: t.id, p_new: e.target.p.value }); d.close(); toast('Şifrə dəyişdi'); }); }; return; }
-    if (a === 'reject' && !(await confirmBox(`${t.full_name} üçün müraciət silinsin?`, 'Rədd et'))) return;
-    if (a === 'role' && t.role !== 'admin' && !(await confirmBox(`${t.full_name} admin olsun? O, başqa müəllimləri təsdiq edə və bağlaya biləcək.`, 'Admin et'))) return;
-    run(async () => { if (a === 'reject') await auth('admin_reject', { p_id: t.id }); else await auth('admin_set', { p_id: t.id, p_status: a === 'role' ? null : a, p_role: a === 'role' ? (t.role === 'admin' ? 'teacher' : 'admin') : null }); await load(); teachers(); }, b); }; });
+  const collect = async (need) => { const out = []; for (const t of ts.filter((x) => x[need])) { toast(`${t.full_name} yüklənir…`); out.push(await auth('admin_teacher', { p_id: t.id })); } return out; };
+  $('#as').onclick = (e) => run(async () => { const vs = await collect('students'); if (!vs.length) { toast('Hələ şagird yoxdur'); return; } await exportList('Bütün müəllimlər', vs.flatMap((v) => v.students.map((s) => ({ ...s, list: v.lists.find((l) => l.id === s.list_id)?.name || '', teacher: v.teacher.full_name })))); toast('Excel hazırdır'); }, e.target);
+  $('#ar').onclick = (e) => run(async () => { const rows = []; for (const v of await collect('results')) for (const x of v.exams.filter((q) => q.count)) (await auth('admin_results', { p_exam: x.id })).forEach((r) => rows.push({ r, exam: x, sc: score(x, r), s: find(v, r.work_no), teacher: v.teacher })); if (!rows.length) { toast('Hələ skan olunmuş nəticə yoxdur'); return; } await exportAll(rows); toast('Excel hazırdır'); }, e.target);
+  if (ui.tt === 'exams') {
+    const xs = await run(() => auth('admin_exams')); if (!xs || !$('#tl')) return;
+    $('#tl').innerHTML = xs.length ? `<div class="rows">${xs.map((x) => `<div class="ri"><button class="item" data-go="muellim/${x.teacher_id}/${x.id}"><span class="grow"><b>${esc(x.title)}</b><span class="sm mut">${esc(x.teacher)}, ${dateAz(x.exam_date)}</span></span><span class="tag num">${x.count} kart</span></button></div>`).join('')}</div>` : '<div class="box empty"><p>Müəllimlər hələ sınaq yaratmayıb.</p></div>'; go(); return;
+  }
+  $('#tl').innerHTML = `<p class="mut">Şagirdlərini və nəticələrini görmək üçün müəllimin adına vurun. Müəllimlər bir-birinin məlumatını görmür.</p><div class="rows">${ts.map((t) => `<div class="ri" data-id="${t.id}"><button class="item" data-go="muellim/${t.id}"><span class="grow"><b>${esc(t.full_name)}${t.role === 'admin' ? ' <span class="tag">Admin</span>' : ''}</b><span class="sm mut">${esc(t.login)}${t.school ? ', ' + esc(t.school) : ''}</span><span class="sm mut num">${t.students} şagird, ${t.exams} sınaq, ${t.results} kart</span></span>${TS[t.status]}</button>${t.status === 'pending' ? '<span class="row pa"><button class="b s p" data-a="active">Təsdiq et</button><button class="b s d" data-a="reject">Rədd et</button></span>' : ''}</div>`).join('')}</div>`; go();
+  app.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => { if (await teacherAct(ts.find((x) => x.id === b.closest('[data-id]').dataset.id), b.dataset.a, b)) teachers(); }; });
+}
+const go = () => app.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { location.hash = b.dataset.go; }; });
+async function teacherAct(t, a, btn) {
+  if (a === 'pass') { const d = dialog(`${dh('Yeni şifrə')}<p>${esc(t.full_name)} üçün yeni şifrə yazın və özünə bildirin.</p><form class="list"><label class="f">Yeni şifrə<input type="text" name="p" minlength="6" autocomplete="off" required></label><button class="b p">Təyin et</button></form>`); $('form', d).onsubmit = (e) => { e.preventDefault(); run(async () => { await auth('admin_password', { p_id: t.id, p_new: e.target.p.value }); d.close(); toast('Şifrə dəyişdi'); }); }; return false; }
+  if (a === 'reject' && !(await confirmBox(`${t.full_name} üçün müraciət silinsin?`, 'Rədd et'))) return false;
+  if (a === 'role' && t.role !== 'admin' && !(await confirmBox(`${t.full_name} admin olsun? O, bütün müəllimlərin şagird və nəticələrini görəcək, müəllimləri təsdiq edə, bağlaya və silə biləcək.`, 'Admin et'))) return false;
+  if (a === 'delete' && !(await confirmBox(`${t.full_name} silinsin? Onun bütün siyahıları, ${t.students} şagirdi, ${t.exams} sınağı və ${t.results} nəticəsi də silinəcək. Geri qaytarmaq olmur. Yalnız girişini dayandırmaq üçün «Bağla» kifayətdir.`, 'Müəllimi sil'))) return false;
+  return run(async () => { if (a === 'reject') await auth('admin_reject', { p_id: t.id }); else if (a === 'delete') await auth('admin_delete', { p_id: t.id }); else await auth('admin_set', { p_id: t.id, p_status: a === 'role' ? null : a, p_role: a === 'role' ? (t.role === 'admin' ? 'teacher' : 'admin') : null });
+    await load(); toast({ reject: 'Müraciət silindi', delete: 'Müəllim silindi', active: 'Hesab aktivdir', blocked: 'Hesab bağlandı', role: 'Rol dəyişdi' }[a]); return true; }, btn);
+}
+
+/* ---------- admin: bir müəllimin məlumatı ---------- */
+async function openTeacher(id, eid) {
+  exam = null; ui.tab = 'teachers';
+  if (V?.teacher.id !== id || !eid) { V = null; shell('<p class="empty">Yüklənir…</p>', 'teachers'); const v = await run(() => auth('admin_teacher', { p_id: id })); if (!v) { location.hash = 'panel'; return; } V = v; }
+  if (!eid) { teacherPage(); return; }
+  exam = V.exams.find((e) => e.id === eid); if (!exam) { location.hash = 'muellim/' + id; return; }
+  results = []; ui.fg = ui.fl = ui.fs = ''; adminExam(true);
+  const r = await run(() => auth('admin_results', { p_exam: eid })); if (r && exam?.id === eid) { results = r; adminExam(); }
+}
+function adminExam(loading) {
+  shell(`<a class="link" style="justify-self:start" href="#muellim/${V.teacher.id}">${esc(V.teacher.full_name)}</a><div class="ph"><div class="grow"><h1>${esc(exam.title)}</h1><p class="mut">Müəllim: ${esc(V.teacher.full_name)}, ${dateAz(exam.exam_date)}</p></div></div><div id="eb" class="list"></div>`, 'teachers'); resTab(loading);
+}
+function teacherPage() {
+  const t = V.teacher, total = V.exams.reduce((n, e) => n + e.count, 0), full = { ...t, students: V.students.length, exams: V.exams.length, results: total };
+  const acts = t.id === D.me.id ? [] : [t.status === 'active' ? ['blocked', 'Bağla'] : ['active', t.status === 'pending' ? 'Təsdiq et' : 'Yenidən aç'], ...(t.status === 'active' ? [['role', t.role === 'admin' ? 'Adminlikdən çıxar' : 'Admin et'], ['pass', 'Yeni şifrə']] : []), ['delete', 'Müəllimi sil']];
+  shell(`<a class="link" style="justify-self:start" href="#panel">Bütün müəllimlər</a>
+  <div class="ph"><div class="grow"><h1>${esc(t.full_name)}</h1><p class="mut">${esc(t.login)}${t.school ? ', ' + esc(t.school) : ''}</p></div>${TS[t.status]}</div>
+  ${acts.length ? `<div class="row">${acts.map(([k, l]) => `<button class="b s ${k === 'delete' ? 'd' : ''}" data-a="${k}">${l}</button>`).join('')}</div>` : ''}
+  <dl class="stats"><div><dt>Şagird</dt><dd>${full.students}</dd></div><div><dt>Sınaq</dt><dd>${full.exams}</dd></div><div><dt>Yoxlanan kart</dt><dd>${total}</dd></div></dl>
+  <div class="seg" role="group" aria-label="Bölmə">${[['exams', 'Nəticələr'], ['students', 'Şagirdlər']].map(([k, l]) => `<button data-vt="${k}" aria-pressed="${ui.vt === k}">${l}</button>`).join('')}</div><div id="vb" class="list"></div>`, 'teachers');
+  app.querySelectorAll('[data-vt]').forEach((b) => { b.onclick = () => { ui.vt = b.dataset.vt; teacherPage(); }; });
+  app.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => { const a = b.dataset.a; if (await teacherAct(full, a, b)) { if (a === 'delete') { V = null; location.hash = 'panel'; } else openTeacher(t.id); } }; });
+  if (ui.vt === 'exams') { $('#vb').innerHTML = V.exams.length ? `<div class="rows">${V.exams.map((e) => `<div class="ri"><button class="item" data-go="muellim/${t.id}/${e.id}"><span class="grow"><b>${esc(e.title)}</b><span class="sm mut">${dateAz(e.exam_date)}</span></span><span class="tag num">${e.count} kart</span></button></div>`).join('')}</div>` : '<div class="box empty"><p>Bu müəllim hələ sınaq yaratmayıb.</p></div>'; go(); return; }
+  const all = V.students.map((s) => ({ ...s, list: V.lists.find((l) => l.id === s.list_id)?.name || '' }));
+  $('#vb').innerHTML = all.length ? `<div class="row"><select id="vl" style="width:auto;max-width:240px" aria-label="Siyahı"><option value="">Bütün siyahılar</option>${V.lists.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><span class="grow"></span><button class="b" id="vp">Çap et</button><button class="b" id="vx">Excel yüklə</button></div><div class="tw"><table><thead><tr><th>İş nömrəsi</th><th>Ad, soyad</th><th>Siyahı</th></tr></thead><tbody id="vt"></tbody></table></div>` : '<div class="box empty"><p>Bu müəllim hələ şagird əlavə etməyib.</p></div>';
+  if (!all.length) return;
+  const sel = () => all.filter((s) => !$('#vl').value || s.list_id === $('#vl').value), draw = () => { $('#vt').innerHTML = sel().map((s) => `<tr><td class="num"><b>${no5(s.work_no)}</b></td><td class="name">${esc(s.full_name)}</td><td>${esc(s.list)}</td></tr>`).join(''); };
+  $('#vl').onchange = draw; draw(); $('#vx').onclick = (e) => run(() => exportList(t.full_name, sel()), e.target);
+  $('#vp').onclick = () => printPage(`<section><h1>${esc(t.full_name)}</h1><p>Şagirdlər, ${sel().length} nəfər</p><table><thead><tr><th>№</th><th class="l">Ad, soyad</th><th>Siyahı</th><th>İş nömrəsi</th></tr></thead><tbody>${sel().map((s, i) => `<tr><td>${i + 1}</td><td class="l">${esc(s.full_name)}</td><td>${esc(s.list)}</td><td><b>${no5(s.work_no)}</b></td></tr>`).join('')}</tbody></table></section>`);
 }
 function account() {
   shell(`<h1>Hesab</h1><div class="box"><b>${esc(D.me.full_name)}</b><p class="mut">${esc(D.me.login)}${D.me.school ? ', ' + esc(D.me.school) : ''}</p><div><button class="b" id="lo">Çıxış</button></div></div>
   <form class="box" id="pw"><h2>Şifrəni dəyiş</h2><label class="f">Köhnə şifrə<input type="password" name="o" autocomplete="current-password" required></label><label class="f">Yeni şifrə<input type="password" name="n" minlength="6" autocomplete="new-password" required></label><div><button class="b p">Dəyiş</button></div></form>`, 'me');
-  $('#lo').onclick = async () => { const n = queue().length; if (n && !(await confirmBox(`${n} kart hələ göndərilməyib. Çıxsanız, yenidən daxil olanda göndəriləcək.`, 'Çıx'))) return; await run(() => auth('logout')); store.set('token', null); D = null; exam = null; location.hash = ''; home(); };
+  $('#lo').onclick = async () => { const n = queue().length; if (n && !(await confirmBox(`${n} kart hələ göndərilməyib. Çıxsanız, yenidən daxil olanda göndəriləcək.`, 'Çıx'))) return; await run(() => auth('logout')); store.set('token', null); D = null; V = null; exam = null; location.hash = ''; home(); };
   $('#pw').onsubmit = (e) => { e.preventDefault(); const f = e.target; run(async () => { await auth('password', { p_old: f.o.value, p_new: f.n.value }); f.reset(); toast('Şifrə dəyişdi'); }, $('.p', f)); };
 }
 
 /* ---------- ünvanlar ---------- */
 async function route() {
-  const [p, id] = location.hash.slice(1).split('/');
+  const [p, id, eid] = location.hash.slice(1).split('/');
   if (p === 'q' && id) { joinPage(decodeURIComponent(id).slice(0, 6)); return; }
   if (p === 'n') { home((id || '').slice(0, 6)); return; }
   if (!store.get('token')) { home(); return; }
   if (!D) { const ok = await run(async () => { await load(); return true; }); if (!ok) { if (store.get('token')) app.innerHTML = '<p class="boot">Bağlantı alınmadı. <button class="b" onclick="location.reload()">Yenidən yoxla</button></p>'; return; } }
-  if (p === 'sinaq' && id) openExam(id); else { exam = null; panel(); }
+  if (p === 'muellim' && id && D.me.role === 'admin') { openTeacher(id, eid); return; }
+  V = null; if (p === 'sinaq' && id) openExam(id); else { exam = null; panel(); }
 }
 addEventListener('hashchange', route);
 addEventListener('beforeunload', (e) => { if (saveT) { saveKeys.now(); e.preventDefault(); } });
