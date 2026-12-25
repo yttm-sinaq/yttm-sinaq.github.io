@@ -3,7 +3,8 @@ import { GROUPS, SUBS, sub, score, getKey, keyState, keyLeft, parseKey, cleanNum
 import { esc, summary, cardView, legend, head } from './view.js?v=9';
 import { exportExcel, exportList, exportAll, readNames } from './excel.js?v=8';
 import { openScanner } from './scan.js?v=9';
-import { brand, mark, field, tilt, countUp, onView, demo, scenes } from './fx.js?v=9';
+import { brand, field, tilt, countUp, onView, demo, scenes, opening, whenOpen } from './fx.js?v=10';
+opening();
 
 const app = document.getElementById('app'), tst = document.getElementById('toast');
 // V: adminin baxdığı başqa müəllimin məlumatı (yalnız oxumaq üçün)
@@ -44,9 +45,7 @@ function home(code = '') {
   document.title = 'YTTM sınaq nəticələri';
   // iş nömrəsi yazıldıqca kartdakı kimi dairələr dolur
   const art = `<div class="cardfx"><svg class="grid5" viewBox="0 0 132 268" role="img" aria-label="Cavab kartında iş nömrəsi belə doldurulur"><rect width="132" height="268" rx="5" fill="#fff"/>${[[6, 6], [118, 6], [6, 254], [118, 254]].map(([x, y]) => `<rect x="${x}" y="${y}" width="8" height="8" fill="#14224a"/>`).join('')}${[0, 1, 2, 3, 4].map((c) => `<rect x="${16.5 + c * 21}" y="22" width="16" height="20" rx="2" fill="none" stroke="#14224a" stroke-width="1.3"/><text class="dg" data-dg="${c}" x="${24.5 + c * 21}" y="37.5"></text>${[...Array(10)].map((_, d) => `<circle data-dc="${c}.${d}" cx="${24.5 + c * 21}" cy="${56 + d * 20.4}" r="8"/><text x="${24.5 + c * 21}" y="${59.8 + d * 20.4}">${d}</text>`).join('')}`).join('')}<path class="lockon" d="M3 3h126v262H3z"/></svg><i class="ray"></i><div class="chip"><b>363,6</b><span>bal</span></div></div>`;
-  // açılış hər dəfə yox, brauzer açıldıqdan sonra bir dəfə oynayır; toxunanda ötürülür
-  let intro = false; try { intro = !sessionStorage.getItem('yttm_intro'); sessionStorage.setItem('yttm_intro', '1'); } catch { /* bir dəfə də göstərilməsin */ }
-  app.innerHTML = `<div class="hero ${intro ? 'wait' : ''}"><canvas class="fld" aria-hidden="true"></canvas><p class="nmd" aria-hidden="true">${['Yeni', 'Təmayüllü', 'Tədris', 'Modeli'].map((w, i) => `<span style="--i:${i}"><b>${w[0]}</b>${w.slice(1)}</span>`).join(' ')}</p><header class="htop"><a class="brand" href="#">${brand}</a><button class="tl" id="tl">Müəllim girişi</button></header>
+  app.innerHTML = `<div class="hero wait"><canvas class="fld" aria-hidden="true"></canvas><header class="htop"><a class="brand" href="#">${brand}</a><button class="tl" id="tl">Müəllim girişi</button></header>
   <div class="hin"><div class="htxt"><h1>Sınaq nəticəni öyrən</h1><p>Sınağın adını müəllimin dediyi kimi yaz, sonra iş nömrəni. Balını, düz və səhv cavablarını görəcəksən.</p></div>${art}
     <form class="box" id="lk">
     <label class="f">Sınağın adı<input type="text" name="c" maxlength="120" placeholder="Sınaq 1" autocomplete="off" required></label>
@@ -57,7 +56,7 @@ function home(code = '') {
   const setNo = (v) => { app.querySelectorAll('[data-dg]').forEach((t) => { t.textContent = v[t.dataset.dg] || ''; }); app.querySelectorAll('[data-dc]').forEach((c) => { const [i, d] = c.dataset.dc.split('.'); c.classList.toggle('on', v[i] === d); }); };
   let typed = false; const fillArt = () => setNo($('[name=n]').value.replace(/\D/g, ''));
   $('[name=n]').oninput = () => { typed = true; $('.cardfx').classList.remove('beam', 'done'); fillArt(); };
-  const hero = $('.hero'), fx = $('.cardfx'); field(hero, $('.fld'), intro, () => { hero.classList.remove('wait'); hero.classList.add('ready'); if (!typed && !$('[name=n]').value) demo(fx, setNo, () => !typed && !$('[name=n]').value); });
+  const hero = $('.hero'), fx = $('.cardfx'); field(hero, $('.fld'), false, () => {}); whenOpen.then(() => { if (!hero.isConnected) return; hero.classList.remove('wait'); hero.classList.add('ready'); if (!typed && !$('[name=n]').value) demo(fx, setNo, () => !typed && !$('[name=n]').value); });
   tilt(hero, fx); onView([...app.querySelectorAll('.steps li')]); app.querySelectorAll('.steps li').forEach((l) => { l.onpointerenter = () => { if (!l.classList.contains('in') || l.dataset.b) return; l.dataset.b = 1; l.classList.remove('in'); void l.offsetWidth; l.classList.add('in'); setTimeout(() => { delete l.dataset.b; }, 3200); }; });
   $('#tl').onclick = () => { $('#au').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => $('#au input')?.focus({ preventScroll: true }), 500); };
   // müəllimin linki ilə gələndə sınaq məlumdur, yalnız iş nömrəsi yazılır

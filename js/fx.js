@@ -9,9 +9,21 @@ export const brand = `${mark()}<span class="wm"><b>YTTM</b> <small>Yeni Təmayü
 const GLYPH = { Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'], T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'], M: ['10001', '11011', '10101', '10101', '10001', '10001', '10001'] };
 const cl = (v) => Math.max(0, Math.min(1, v)), out = (u) => 1 - (1 - cl(u)) ** 3, back = (u) => { u = cl(u); return 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2; };
 
-// Dairə meydanı: açılışda «YTTM» yazılır, sonra başlığın arxasında qalır və barmağa, siçana cavab verir
+// Açılış: sayt hər açılanda, kim daxil olubsa olsun, bütün ekranın üstündə oynayır. Toxunanda ötürülür.
+// İşin ortasında yenilənən səhifələrdə (sınaq, müəllim) oynamır.
+let opened; export const whenOpen = new Promise((r) => { opened = r; });
+export function opening() {
+  const el = document.getElementById('open'); if (!el) { opened(); return; }
+  if (/^#(sinaq|muellim)\//.test(location.hash)) { el.remove(); opened(); return; }
+  let over = false; const end = () => { if (over) return; over = true; el.classList.add('out'); opened(); setTimeout(() => el.remove(), 950); };
+  field(el, el.querySelector('canvas'), true, end);
+  // brauzer kadr verməsə belə, sayt açılışın arxasında qalmasın
+  let seen = 0; const dog = setInterval(() => { if (over) clearInterval(dog); else if (!document.hidden && ++seen > 9) end(); }, 1000);
+}
+
+// Dairə meydanı: açılışda «YTTM» yazılır; ana səhifədə başlığın arxasında qalır və barmağa, siçana cavab verir
 export function field(hero, cv, intro, onReady) {
-  const x = cv.getContext('2d'); let W, H, S, C = [], raf = 0, t0 = 0, mode = intro ? 'intro' : 'live', ptr = null, last = 0, live = true, ready = false;
+  const x = cv.getContext('2d'), soft = calm(); let W, H, S, C = [], raf = 0, t0 = 0, mode = intro ? 'intro' : 'live', ptr = null, last = 0, live = true, ready = false;
   const go = () => { if (!ready) { ready = true; onReady(); } };
   const size = () => {
     const dpr = Math.min(2, devicePixelRatio || 1); W = hero.clientWidth; H = hero.clientHeight; const vh = Math.min(H, innerHeight);
@@ -45,17 +57,16 @@ export function field(hero, cv, intro, onReady) {
   const frame = (now) => {
     raf = 0; if (!live) return; if (!t0) t0 = now; const t = (now - t0) / 1000;
     if (mode === 'intro') {
-      const vh = innerHeight, sy = (t - 1.15) / .75 * (vh + 80) - 40, end = out((t - 3.55) / .6); x.clearRect(0, 0, W, H);
+      // soft: cihazda animasiyalar söndürülübsə, şüa və sıçrayış yoxdur, dairələr sakitcə dolur
+      const vh = innerHeight, sy = (t - 1.15) / .75 * (vh + 80) - 40, pop = soft ? out : back; x.clearRect(0, 0, W, H);
       for (const p of C) {
-        const o = out((t - p.d * .55) / .35), a = p.ans ? back((t - .45 - p.rnd * .5) / .22) : 0, hit = (sy - p.y) / 90, k = cl(hit);
-        const oa = o * (.75 - .41 * k), keep = p.w ? back(hit * 1.4) : 0;
-        dot(p, p.w && k ? 0 : oa, a * (1 - k) * .9, Math.max(0, a), ANS, LINE);
-        if (keep) { const e = out((end - p.rnd * .45) / .55); dot(p, .34 * e, (1 - e), Math.max(0, keep * 1.16 * (1 - e * .6)), '#fff', LINE); }
+        const o = out((t - p.d * .55) / .35), a = p.ans ? pop((t - .45 - p.rnd * .5) / .22) : 0, hit = soft ? (t - 1.2 - p.rnd * .45) / .3 : (sy - p.y) / 90, k = cl(hit);
+        dot(p, p.w && k ? 0 : o * (.75 - .41 * k), a * (1 - k) * .9, Math.max(0, a), ANS, LINE);
+        if (p.w && hit > 0) dot(p, 0, 1, Math.max(0, pop(hit * 1.4) * 1.16), '#fff', LINE);
       }
-      if (sy > -40 && sy < vh + 40) { const g = x.createLinearGradient(0, sy - 130, 0, sy); g.addColorStop(0, 'rgba(91,140,255,0)'); g.addColorStop(1, 'rgba(91,140,255,.38)'); x.fillStyle = g; x.fillRect(0, sy - 130, W, 130); x.fillStyle = '#cfe0ff'; x.fillRect(0, sy - 1.5, W, 3); }
-      hero.classList.toggle('named', t > 1.7 && t < 3.55); hero.classList.toggle('locked', t > 1.9 && t < 3.6);
-      if (t > 3.6) go();
-      if (t > 4.25) { mode = 'live'; paintAll(); }
+      if (!soft && sy > -40 && sy < vh + 130) { const g = x.createLinearGradient(0, sy - 130, 0, sy); g.addColorStop(0, 'rgba(91,140,255,0)'); g.addColorStop(1, 'rgba(91,140,255,.38)'); x.fillStyle = g; x.fillRect(0, sy - 130, W, 130); x.fillStyle = '#cfe0ff'; x.fillRect(0, sy - 1.5, W, 3); }
+      if (t > 1.7) hero.classList.add('named');
+      if (t > 3.7) { live = false; go(); return; }
       raf = requestAnimationFrame(frame); return;
     }
     // canlı rejim: yalnız dəyişən dairələr yenidən çəkilir
@@ -71,12 +82,12 @@ export function field(hero, cv, intro, onReady) {
     raf = requestAnimationFrame(frame);
   };
   const run = () => { if (!raf && live) raf = requestAnimationFrame(frame); };
-  size(); if (calm()) { mode = 'live'; paintAll(); go(); return () => {}; }
+  size(); if (soft && mode === 'live') { paintAll(); go(); return () => {}; }
   if (mode === 'live') { paintAll(); go(); }
-  const skip = () => { if (mode === 'intro' && !ready) { mode = 'live'; hero.classList.remove('named', 'locked'); paintAll(); go(); } };
+  const skip = () => { if (mode === 'intro' && !ready) { live = false; go(); } };
   const move = (e) => { const b = hero.getBoundingClientRect(); ptr = { x: e.clientX - b.left, y: e.clientY - b.top }; }, leave = () => { ptr = null; };
   hero.addEventListener('pointermove', move); hero.addEventListener('pointerleave', leave); hero.addEventListener('pointerdown', skip); addEventListener('keydown', skip);
-  const io = new IntersectionObserver(([e]) => { live = e.isIntersecting && !document.hidden; run(); }); io.observe(hero);
+  const io = new IntersectionObserver(([e]) => { live = e.isIntersecting; run(); }); if (mode === 'live') io.observe(hero);
   let rt, pw = W; const rs = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if (mode === 'live' && (hero.clientWidth !== pw || Math.abs(hero.clientHeight - H) > 4)) { pw = hero.clientWidth; size(); } }, 120); }); rs.observe(hero);
   run(); const stop = () => { live = false; cancelAnimationFrame(raf); io.disconnect(); rs.disconnect(); removeEventListener('keydown', skip); };
   const gone = setInterval(() => { if (!hero.isConnected) { clearInterval(gone); stop(); } }, 1500); return stop;
