@@ -1,7 +1,7 @@
 // Cavab kartının şəkildən oxunması. Hər şey cihazın özündə hesablanır.
 import { CORNERS, CORNER, CARD } from './card.js';
 import { mStr, isB, KINDS, kindOf } from './model.js?v=6';
-import { layout, codeBits, COL } from './bcard.js?v=13';
+import { layout, codeBits, COL, HEAD, BLOK_DOT } from './bcard.js?v=14';
 
 const GR = ['1', '2', '3', '4'], ALT = ['Rİ', 'RK', 'DT', 'TC'], DIG = '0123456789.';
 export function toGray(d, w, h) {
@@ -200,23 +200,30 @@ function backScore(im, H) {
 export function readPage(im, exam) {
   const P = [...poses(im)]; if (!P.length) return { ok: false, why: 'corners' };
   if (!isB(exam)) {
+    const h = readHead(im, P); if (h.page) return h.blok && h.page > 2 && h.page < 7 ? sheetNo(h) : { ok: false, why: 'kind', corners: h.best.c };
     const r = readCard(im, P); if (r.ok) return r;
     if (r.why === 'blur') return r;
     let b = null; for (const { H, c } of P) { const e = backScore(im, H); if (e.frame > .07 && e.up > .06 && (!b || e.frame + e.up > b.e)) b = { e: e.frame + e.up, H, c }; }
     if (b) return { ok: true, page: 2, no: null, back: true, corners: b.c, map: b.H, flags: [] };
     return r;
   }
-  const G = layout(exam), no = blocks(G.front).slice(0, 2), best = bestPose(im, P, no);
-  if (!best || best.s < .06) return { ok: false, why: 'corners' };
-  // nömrə cədvəlinə görə kiçik sürüşmə
-  let sx = 0, sy = 0, m = -9; const pts = no.map((B) => B.b.map((b) => local(best.H, b))); for (let dx = -1.4; dx <= 1.41; dx += .2) for (let dy = -1.4; dy <= 1.41; dy += .2) { const s = fitScore(im, pts[0], dx, dy) + fitScore(im, pts[1], dx, dy); if (s > m) { m = s; sx = dx; sy = dy; } }
-  if (m / 2 < .1) return { ok: false, why: 'blur', corners: best.c };
-  const near = (x, y) => best.H(x + sx, y + sy), R = reader(im, near, best.H), bits = G.head.code.map((o) => (R.fill(o) > .5 ? 1 : 0)), page = bits[0] * 4 + bits[1] * 2 + bits[2];
-  if (!page || codeBits(page)[3] !== bits[3] || page > G.sheets.length + 1) return { ok: false, why: 'kind', corners: best.c };
-  if (page > 1) { const f = [], no5 = G.head.no.map((c, q) => R.pick(c, { p: 'no', q }, f)); return { ok: true, page, no: no5.every((d) => d >= 0) ? +no5.join('') || null : null, corners: best.c, map: best.H, flags: f }; }
+  const G = layout(exam), h = readHead(im, P); if (h.why) return h;
+  const { page, best } = h; if (!page || h.blok || page > G.sheets.length + 1) return { ok: false, why: 'kind', corners: best.c };
+  if (page > 1) return sheetNo(h);
   const { map, q } = align(im, best.H, blocks(G.front)); if (q < .1) return { ok: false, why: 'blur', corners: best.c };
   return { ...marks(im, map, best.H, G.front, KINDS[kindOf(exam)].sinif), page: 1, map, corners: best.c, q };
 }
+// vərəqin başlığı: iş nömrəsi cədvəli və yuxarıdakı səhifə işarəsi. page 0: işarə yoxdur
+const NOB = blocksOf({ no: HEAD.no, variant: [], subjects: [] });
+function readHead(im, P) {
+  const no = NOB, best = bestPose(im, P, no); if (!best || best.s < .06) return { ok: false, why: 'corners' };
+  // nömrə cədvəlinə görə kiçik sürüşmə
+  let sx = 0, sy = 0, m = -9; const pts = no.map((B) => B.b.map((b) => local(best.H, b))); for (let dx = -1.4; dx <= 1.41; dx += .2) for (let dy = -1.4; dy <= 1.41; dy += .2) { const s = fitScore(im, pts[0], dx, dy) + fitScore(im, pts[1], dx, dy); if (s > m) { m = s; sx = dx; sy = dy; } }
+  if (m / 2 < .1) return { ok: false, why: 'blur', corners: best.c };
+  const near = (x, y) => best.H(x + sx, y + sy), R = reader(im, near, best.H), bits = HEAD.code.map((o) => (R.fill(o) > .5 ? 1 : 0)), page = bits[0] * 4 + bits[1] * 2 + bits[2];
+  return { best, R, page: codeBits(page)[3] === bits[3] ? page : 0, blok: R.fill(BLOK_DOT) > .5 };
+}
+function sheetNo({ best, R, page }) { const f = [], d = HEAD.no.map((c, q) => R.pick(c, { p: 'no', q }, f)); return { ok: true, page, no: d.every((x) => x >= 0) ? +d.join('') || null : null, corners: best.c, map: best.H, flags: f }; }
 
 const T = .36, LO = .2;
 function reader(im, map, H) {

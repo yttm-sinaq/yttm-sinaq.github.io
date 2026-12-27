@@ -1,6 +1,6 @@
 // Hər şagird üçün ayrıca nəticə vərəqi (çap və ya PDF): düz cavab yaşıl, səhv qırmızı, DİM-in nəticə səhifəsindəki kimi
 import { score, fmt, fmt2, no5, dateAz, sub, mText, wLab, wVal } from './model.js?v=6';
-import { esc } from './view.js?v=13';
+import { esc } from './view.js?v=14';
 const Y = '<svg viewBox="0 0 48 48" width="30" height="30">' + [1, 0, 1, 0, 1, 0, 0, 1, 0].map((on, i) => `<circle cx="${8.5 + (i % 3) * 15.5}" cy="${8.5 + Math.floor(i / 3) * 15.5}" r="${on ? 6.6 : 5.6}" fill="${on ? '#1f4fd8' : 'none'}" stroke="#8ea2dc" stroke-width="${on ? 0 : 1.8}"/>`).join('') + '</svg>';
 const cell = (n, key, given, st, wide = '') => `<div class="rc ${wide} ${st}"><i>${n}</i><span>${key}</span><b>${given}</b></div>`;
 const ST = { right: 'g', wrong: 'r', blank: 'e', half: 'h', nokey: '' };
