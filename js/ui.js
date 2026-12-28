@@ -1,7 +1,7 @@
 // Panelin ortaq hissələri: lövhə, avatar, tarix lövhəciyi, iş nömrəsi xanaları, balların paylanması, açıq/tünd fon
 import { store } from './api.js?v=2';
 import { calm } from './fx.js?v=12';
-import { esc } from './view.js?v=15';
+import { esc } from './view.js?v=16';
 import { no5 } from './model.js?v=7';
 
 /* ---------- açıq və tünd fon ---------- */

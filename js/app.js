@@ -1,15 +1,15 @@
 import { rpc, auth, store, NetError } from './api.js?v=2';
 import { GROUPS, SUBS, KINDS, kindOf, isB, nums, runs, specs, groupsOf, maxOf, sub, score, getKey, keyState, keyLeft, keySize, parseKey, cleanNum, fmt, fmt2, no5, dateAz, LETTERS, VARIANTS, mRows, mToggle } from './model.js?v=7';
-import { esc, summary, cardView, legend, head } from './view.js?v=15';
-import { exportExcel, exportList, exportAll, readNames } from './excel.js?v=15';
-import { openScanner, pagesOf, readIm, WHY } from './scan.js?v=15';
-import { Pages, packPage, packRaw } from './pages.js?v=15';
-import { markTab } from './marking.js?v=15';
-import { report } from './report.js?v=15';
-import { openCards } from './cards.js?v=15';
-import { linkBox, markPage } from './links.js?v=15';
-import { layout, BLOK_SHEETS } from './bcard.js?v=15';
-import { band, avatar, day, wn, ago, empty, skel, histo, themeBtn, themeSeg, CHEV } from './ui.js?v=15';
+import { esc, summary, cardView, legend, head } from './view.js?v=16';
+import { exportExcel, exportList, exportAll, readNames } from './excel.js?v=16';
+import { openScanner, pagesOf, readIm, WHY } from './scan.js?v=16';
+import { Pages, packPage, packRaw } from './pages.js?v=16';
+import { markTab } from './marking.js?v=16';
+import { report } from './report.js?v=16';
+import { openCards } from './cards.js?v=16';
+import { linkBox, markPage } from './links.js?v=16';
+import { layout, BLOK_SHEETS } from './bcard.js?v=16';
+import { band, avatar, day, wn, ago, empty, skel, histo, themeBtn, themeSeg, CHEV } from './ui.js?v=16';
 import { brand, field, tilt, countUp, onView, demo, scenes, opening, whenOpen } from './fx.js?v=12';
 opening();
 
@@ -23,6 +23,10 @@ const find = (d, no) => { const s = d?.students.find((x) => x.work_no === no); r
 // nəticənin sahibi serverdən gəlir: admin başqa müəllimin şagirdini də adı ilə görür
 const who = (no) => { const r = results.find((x) => x.work_no === no), s = find(V || D, no); return r?.tid ? (r.fn ? { ...(r.tid === (V?.teacher || D.me).id ? s : null), full_name: r.fn, work_no: no, list: r.ln || '' } : null) : s; };
 const isAdm = () => D?.me.role === 'admin', owner = (r) => { const s = who(r.work_no), t = V?.teacher || D.me; return { name: s?.full_name, teacher: r.tn || t.full_name, school: r.tid ? r.sch : t.school }; };
+// bir hesabla bir neçə nəfər işləyəndə hər cihaz öz sinfini seçir; seçim bu cihazda qalır
+const work = () => { const w = store.get('work'); return (D && !V && D.lists.length > 1 && D.lists.find((l) => l.id === w)) || null; };
+const inWork = (r) => { const w = work(); return !w || ((!r.tid || r.tid === D.me.id) && D.students.some((s) => s.work_no === r.work_no && s.list_id === w.id)); };
+const otherClass = (no) => { const w = work(), s = w && D.students.find((x) => x.work_no === no); return s && s.list_id !== w.id ? `diqqət: bu şagird «${D.lists.find((l) => l.id === s.list_id)?.name}» siyahısındadır` : ''; };
 const skey = (v) => String(v || '').toLocaleLowerCase('az').replace(/[\s.,«»"№-]+/g, ''); // «Məktəb 2» və «məktəb  2» eyni məktəbdir
 async function run(fn, btn) {
   if (btn) btn.disabled = true;
@@ -180,8 +184,27 @@ async function removeExam(x, after) {
 async function openExam(id) {
   if (exam?.id !== id) ui.fg = ui.fl = ui.fs = ui.fk = ui.ft = '';
   exam = D.exams.find((e) => e.id === id); if (!exam) { location.hash = 'panel'; return; }
-  results = []; newPages(); examPage(true); const P = pg;
-  const r = await run(async () => { const [a] = await Promise.all([auth('results', { p_exam: id }), P.load().catch(() => {})]); return a; }); if (r && exam?.id === id) { results = r; exam.count = r.length; if (!scanning) examPage(); }
+  results = []; since = null; newPages(); examPage(true); const P = pg;
+  const r = await run(async () => { const [a] = await Promise.all([auth('results', { p_exam: id }), P.load().catch(() => {}), auth('changes', { p_exam: id, p_since: null }).then((c) => { if (exam?.id === id) since = c.now; }).catch(() => {})]); return a; }); if (r && exam?.id === id) { results = r; exam.count = r.length; if (!scanning) examPage(); }
+}
+// başqa cihazdan (eyni hesab və ya link) gələn kartlar və ballar özü yenilənir
+let since = null, syncing = false;
+async function sync() {
+  if (syncing || !D || !exam || V || !since || scanning || document.hidden || !navigator.onLine || pg?.n) return; const id = exam.id; syncing = true;
+  try {
+    const c = await auth('changes', { p_exam: id, p_since: since }); if (exam?.id !== id || scanning) return; since = c.now; let ch = false;
+    for (const r of c.rows) { const old = results.find((x) => x.id === r.id); if (!old) { results.unshift(r); ch = true; } else if (JSON.stringify([old.answers, old.work_no, old.variant, old.grp, old.flags]) !== JSON.stringify([r.answers, r.work_no, r.variant, r.grp, r.flags])) { Object.assign(old, r); ch = true; } }
+    c.pages.forEach(([no, p]) => pg.mark(no, p));
+    if (c.count !== results.filter((r) => r.tid).length) { const all = await auth('results', { p_exam: id }); if (exam?.id !== id) return; results = [...results.filter((r) => !r.tid), ...all]; ch = true; }
+    if (!ch) return; exam.count = results.length; workBar();
+    if (ui.et === 'res' && !document.querySelector('dialog[open]') && document.activeElement?.id !== 'fs') resTab();
+  } catch { /* növbəti dəfə */ } finally { syncing = false; }
+}
+setInterval(sync, 20000); document.addEventListener('visibilitychange', sync);
+function workBar() {
+  const b = $('#wkb'); if (!b) return; const w = work(), n = (l) => D.students.filter((s) => s.list_id === l.id), done = new Set(results.filter((r) => !r.tid || r.tid === D.me.id).map((r) => r.work_no)), k = (l) => `${n(l).filter((s) => done.has(s.work_no)).length}/${n(l).length}`;
+  b.innerHTML = `<label class="wk1 ${w ? 'on' : ''}"><span><b>${w ? 'Bu cihazda iş sinfi' : 'Neçə nəfər işləyirsiniz?'}</b><small>${w ? `Oxunan kart: ${k(w).replace('/', ' / ')}. Nəticələr, yazılılar və linklər yalnız bu sinfindir` : 'Hərə öz cihazında öz sinfini seçsin, işlər qarışmasın'}</small></span><select aria-label="İş sinfi"><option value="">Bütün siniflər</option>${D.lists.map((l) => `<option value="${l.id}" ${l.id === w?.id ? 'selected' : ''}>${esc(l.name)}, kart ${k(l)}</option>`).join('')}</select></label>`;
+  $('select', b).onchange = (e) => { store.set('work', e.target.value || null); ui.fl = ''; examPage(); };
 }
 let stopMark = null;
 const newPages = () => { pg = new Pages(exam, (e, no) => toast(`${no5(no)}: şəkil saxlanmadı. ${e.message}`)); };
@@ -190,10 +213,10 @@ function examPage(loading) {
   if (V) { adminExam(loading); return; }
   const ed = exam.edit, own = ed || exam.shared; if (ui.et === 'set' && !ed || ui.et === 'key' && !exam.key) ui.et = 'res';
   shell(`${band(esc(exam.title), `${isB(exam) ? KINDS[kindOf(exam)].short + ', ' : ''}${dateAz(exam.exam_date)}, ${isAdm() ? (exam.shared ? 'müəllimlərə açıqdır, ' : 'müəllimlərə bağlıdır, ') : ''}${exam.is_public ? 'nəticələr şagirdlərə açıqdır' : 'nəticələr şagirdlərə bağlıdır'}`, { back: '<button class="bk" id="bk">Bütün sınaqlar</button>', acts: `${ed ? '<button class="b" id="ee">Redaktə et</button><button class="b" id="er">Sil</button>' : ''}${own ? '<button class="b" id="up">Şəkil yüklə</button><button class="b p" id="sc">Kartları skan et</button>' : ''}` })}
-  <div class="seg" role="group" aria-label="Bölmə">${[['res', 'Nəticələr'], ['key', 'Açarlar'], ['wrk', 'Yazılılar'], ['set', 'Ayarlar']].filter(([k]) => (k === 'key' ? exam.key : k !== 'set' || ed)).map(([k, l]) => `<button data-et="${k}" aria-pressed="${ui.et === k}">${l}</button>`).join('')}</div>${exam.locked ? '<p class="note">Cavab açarı imtahan günü açılacaq. O vaxta qədər ballar hesablanmır, amma kartları skan etmək olar.</p>' : ''}<div id="eb" class="list"></div>`, isB(exam) ? 'bura' : 'exams');
+  <div class="seg" role="group" aria-label="Bölmə">${[['res', 'Nəticələr'], ['key', 'Açarlar'], ['wrk', 'Yazılılar'], ['set', 'Ayarlar']].filter(([k]) => (k === 'key' ? exam.key : k !== 'set' || ed)).map(([k, l]) => `<button data-et="${k}" aria-pressed="${ui.et === k}">${l}</button>`).join('')}</div>${exam.locked ? '<p class="note">Cavab açarı imtahan günü açılacaq. O vaxta qədər ballar hesablanmır, amma kartları skan etmək olar.</p>' : ''}${D.lists.length > 1 && own ? '<div id="wkb"></div>' : ''}<div id="eb" class="list"></div>`, isB(exam) ? 'bura' : 'exams'); if (!loading) workBar();
   const back = () => { ui.tab = isB(exam) ? 'bura' : 'exams'; exam = null; location.hash = 'panel'; }; $('#bk').onclick = back; if (own) { $('#up').onclick = uploadDialog; $('#sc').onclick = startScan; } if (ed) $('#ee').onclick = () => editExam(exam, examPage); if (ed) $('#er').onclick = () => { const t = isB(exam) ? 'bura' : 'exams'; removeExam(exam, () => { ui.tab = t; location.hash = 'panel'; }); };
   app.querySelectorAll('[data-et]').forEach((b) => { b.onclick = () => { ui.et = b.dataset.et; examPage(); }; });
-  ({ res: () => resTab(loading), key: keyTab, set: setTab, wrk: () => { if (loading) $('#eb').innerHTML = skel; else { $('#eb').innerHTML = `${results.length ? '<div id="lkb"></div>' : ''}<div id="mkb" class="list"></div>`; if (results.length) linkBox($('#lkb'), { exam, results, admin: isAdm(), auth, run, toast, dialog, dh, confirmBox, reload: () => openExam(exam.id), keyOf: (r, S) => getKey(exam.keys, isB(exam) ? 'B' : sub(r.grp).group, r.variant, S) }); stopMark = markTab($('#mkb'), { exam, results, pages: pg, who, auth, run, toast, addImage }); } } })[ui.et]();
+  ({ res: () => resTab(loading), key: keyTab, set: setTab, wrk: () => { if (loading) $('#eb').innerHTML = skel; else { $('#eb').innerHTML = `${results.length ? '<div id="lkb"></div>' : ''}<div id="mkb" class="list"></div>`; if (results.length) linkBox($('#lkb'), { exam, work: work(), results: results.filter(inWork), admin: isAdm(), auth, run, toast, dialog, dh, confirmBox, reload: () => openExam(exam.id), keyOf: (r, S) => getKey(exam.keys, isB(exam) ? 'B' : sub(r.grp).group, r.variant, S) }); stopMark = markTab($('#mkb'), { exam, results: results.filter(inWork), pages: pg, who, auth, run, toast, addImage }); } } })[ui.et]();
 }
 const hasKey = (e) => groupsOf(e).some((s) => VARIANTS.some((v) => keyState(e, s.id, v) !== 'empty')), anyKey = () => hasKey(exam);
 
@@ -204,9 +227,9 @@ function resTab(loading) {
   // admin: nəticələrdəki məktəb və müəllimlər
   const adm = isAdm() && !V, SC = adm ? [...new Map(results.map((r) => [skey(r.sch), r.sch || 'Məktəb yazılmayıb'])).entries()].sort((x, y) => x[1].localeCompare(y[1], 'az')) : [], TC = adm ? [...new Map(results.filter((r) => !ui.fk || 'k' + skey(r.sch) === ui.fk).map((r) => [r.tid, r.tn])).entries()].sort((x, y) => x[1].localeCompare(y[1], 'az')) : [], own1 = !adm || (TC.length === 1 && TC[0][0] === D.me.id);
   b.innerHTML = `<div class="row flt">${SC.length > 1 ? `<select id="fk" style="width:auto;max-width:260px" aria-label="Məktəb"><option value="">Bütün məktəblər</option>${SC.map(([k, n]) => `<option value="k${esc(k)}">${esc(n)}</option>`).join('')}</select>` : ''}${TC.length > 1 || ui.ft ? `<select id="ft" style="width:auto;max-width:220px" aria-label="Müəllim"><option value="">Bütün müəllimlər</option>${TC.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select>` : ''}<select id="fg" style="width:auto" aria-label="Qrup" ${isB(exam) ? 'hidden' : ''}><option value="">Bütün qruplar</option>${groupsOf(exam).filter((s) => results.some((r) => r.grp === s.id)).map((s) => `<option value="${s.id}">${s.label}</option>`).join('')}</select>
-    ${L.length && own1 ? `<select id="fl" style="width:auto;max-width:200px" aria-label="Siyahı"><option value="">Bütün siyahılar</option>${L.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>` : ''}
+    ${L.length && own1 && !work() ? `<select id="fl" style="width:auto;max-width:200px" aria-label="Siyahı"><option value="">Bütün siyahılar</option>${L.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select>` : ''}
     <input type="search" id="fs" class="grow" style="min-width:150px" placeholder="Ad və ya iş nömrəsi" aria-label="Axtar"><button class="b" id="rp">Şagird vərəqləri</button><button class="b" id="pr">Çap et</button><button class="b" id="xl">Excel yüklə</button></div><div class="ana" id="an"><dl class="stats" id="st"></dl><div id="hs"></div></div><div id="sk"></div><div id="tb" class="list"></div>`;
-  const rows = () => results.map((r) => ({ r, sc: score(exam, r), s: who(r.work_no) })).filter((x) => (!ui.fg || x.r.grp === ui.fg) && (!ui.fk || 'k' + skey(x.r.sch) === ui.fk) && (!ui.ft || x.r.tid === ui.ft) && (!ui.fl || x.s?.list_id === ui.fl)
+  const rows = () => results.map((r) => ({ r, sc: score(exam, r), s: who(r.work_no) })).filter((x) => inWork(x.r) && (!ui.fg || x.r.grp === ui.fg) && (!ui.fk || 'k' + skey(x.r.sch) === ui.fk) && (!ui.ft || x.r.tid === ui.ft) && (!ui.fl || x.s?.list_id === ui.fl)
     && (!ui.fs || no5(x.r.work_no).includes(ui.fs) || (x.s?.full_name || '').toLocaleLowerCase('az').includes(ui.fs.toLocaleLowerCase('az')))).sort((a, c) => c.sc.total - a.sc.total);
   // hər alt qrupun fənləri fərqli olduğu üçün cədvəli də ayrıdır
   const groups = (rs) => groupsOf(exam).map((g) => ({ g, rs: rs.filter((x) => x.r.grp === g.id) })).filter((x) => x.rs.length);
@@ -357,7 +380,7 @@ async function onSheet(r) {
   let no = r.no;
   if (r.back) { if (last?.back) { no = last.no; last.back = false; } else no = await askNo(r, 'Bu, köhnə kartın arxa üzüdür, orada iş nömrəsi yoxdur. Əvvəl kartın ön üzünü, sonra arxasını skan edin, onda özü tapılır.'); } else if (!no || r.flags.some((f) => f.p === 'no')) no = await askNo(r, no ? 'İş nömrəsi aydın deyil, yoxlayın.' : 'İş nömrəsi oxunmadı. Vərəqə baxıb özünüz yazın.');
   if (!no) return null; const { im, map } = r; pg.put(no, r.page, async () => packPage(im, map, 5));
-  const s = who(no), notes = [!results.some((x) => x.work_no === no) && 'cavab kartı hələ oxunmayıb', !s && D.students.length && !isAdm() && 'bu nömrə siyahıda yoxdur'].filter(Boolean);
+  const s = who(no), notes = [!results.some((x) => x.work_no === no) && 'cavab kartı hələ oxunmayıb', !s && D.students.length && !isAdm() && 'bu nömrə siyahıda yoxdur', otherClass(no)].filter(Boolean);
   return { warn: !!notes.length, html: `<div class="grow"><b>${esc(s?.full_name || no5(no))}</b><div class="sm mut num">${no5(no)}, ${pageName(r.page)}${notes.length ? '. ' + esc(notes.join(', ')) : ''}</div></div>` };
 }
 const onPage = (r) => (r.page > 1 ? onSheet(r) : onCard(r));
@@ -405,7 +428,7 @@ async function onCard(r) {
     const res = { id: out.id, work_no: q.no, grp: q.grp, variant: q.variant, sinif: q.sinif, answers: q.answers, flags: q.flags, scanned_at: new Date().toISOString(), ...(out.tid ? { answers: out.answers, tid: out.tid, tn: out.tn, sch: out.sch, fn: out.fn, ln: out.ln } : {}) };
     if (out.status !== 'same') { results = [res, ...results.filter((x) => x.work_no !== q.no)]; exam.count = results.length; }
     if (r.im && !wait) { const { im, map } = r; pg.put(q.no, 1, async () => packPage(im, map, 3)); } last = { no: q.no, back: !isB(exam) }; flagText.g = q.grp;
-    const s = who(q.no), sc = score(exam, res), notes = [out.status === 'same' && 'bu kart artıq skan olunub', wait && 'internet yoxdur, telefonda gözləyir', !s && D.students.length && 'bu nömrə siyahıda yoxdur', sc.noKey && !exam.locked && 'cavab açarı natamamdır', q.flags.length && `${new Set(q.flags.map(flagText)).size} yeri yoxlayın`].filter(Boolean);
+    const s = who(q.no), sc = score(exam, res), notes = [out.status === 'same' && 'bu kart artıq skan olunub', wait && 'internet yoxdur, telefonda gözləyir', !s && D.students.length && 'bu nömrə siyahıda yoxdur', otherClass(q.no), sc.noKey && !exam.locked && 'cavab açarı natamamdır', q.flags.length && `${new Set(q.flags.map(flagText)).size} yeri yoxlayın`].filter(Boolean);
     return { same: out.status === 'same', warn: !!notes.length, html: `<div class="grow"><b>${esc(s?.full_name || no5(q.no))}</b><div class="sm mut num">${no5(q.no)}, ${isB(exam) ? 'variant' : sub(q.grp).label} ${q.variant}${notes.length ? '. ' + esc(notes.join(', ')) : ''}</div></div><span class="big num">${fmt(sc.total)}</span>` };
   }
 }

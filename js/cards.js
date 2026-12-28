@@ -1,5 +1,5 @@
 // Cavab kartı və yazılı vərəqlər PDF kimi brauzerin özündə hazırlanır. Kart hamı üçün eynidir: kimin olduğu iş nömrəsindən bilinir.
-import { layout, COL, CW, ROW0, ROWP, rowsIn, rowPos, codeBits, CODE, HEAD, BLOK_DOT, BLOK_SHEETS, BLOK_SETS } from './bcard.js?v=15';
+import { layout, COL, CW, ROW0, ROWP, rowsIn, rowPos, codeBits, CODE, HEAD, BLOK_DOT, BLOK_SHEETS, BLOK_SETS } from './bcard.js?v=16';
 import { KINDS, kindOf, runs } from './model.js?v=7';
 let lib; const js = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { lib = null; no(new Error('PDF hissəsi yüklənmədi, interneti yoxlayın')); }; document.head.append(s); });
 const load = () => lib ||= (async () => { await Promise.all([js('vendor/pdf-lib.min.js'), js('vendor/fontkit.min.js')]); const f = (n) => fetch(`fonts/${n}.ttf`).then((r) => r.arrayBuffer()); return { P: window.PDFLib, kit: window.fontkit, f: await f('kart'), b: await f('kart-b') }; })();
