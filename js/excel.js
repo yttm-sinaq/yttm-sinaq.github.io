@@ -1,4 +1,4 @@
-import { SUBS, sub, isB, groupsOf, specs, maxOf, score, no5, dateAz } from './model.js?v=6';
+import { SUBS, sub, isB, groupsOf, specs, maxOf, score, no5, dateAz } from './model.js?v=7';
 let lib;
 const load = () => lib ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/exceljs.min.js'; s.onload = () => ok(window.ExcelJS); s.onerror = () => { lib = null; no(new Error('Excel hissəsi yüklənmədi, interneti yoxlayın')); }; document.head.append(s); });
 const C = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
@@ -9,13 +9,13 @@ const p2 = (v) => Math.round((v + 1e-9) * 100) / 100;
 // yalnız fənlər üzrə bal və ümumi bal: hər qrup öz səhifəsində
 export async function buildWorkbook(ExcelJS, exam, results, who) {
   const wb = new ExcelJS.Workbook(); wb.creator = 'YTTM sınaq nəticələri';
-  const rows = results.map((r) => ({ r, sc: score(exam, r), s: who(r.work_no) })).sort((a, b) => b.sc.total - a.sc.total), max = maxOf(exam);
+  const rows = results.map((r) => ({ r, sc: score(exam, r), s: who(r.work_no) })).sort((a, b) => b.sc.total - a.sc.total), max = maxOf(exam), M = new Set(results.map((r) => r.tid)).size > 1 || new Set(results.map((r) => r.sch)).size > 1;
   const main = (name, rs, heads, grp) => {
     const ws = wb.addWorksheet(name.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
-    ws.columns = [['Yer', 6], ['İş nömrəsi', 12], ['Ad, soyad', 34], ...(grp ? [['Qrup', 12]] : []), ...heads.map((h) => [h, 17]), [`Ümumi bal (${max})`, 15]].map(([header, width]) => ({ header, width }));
-    rs.forEach((x, i) => ws.addRow([i + 1, no5(x.r.work_no), safe(x.s?.full_name || ''), ...(grp ? [sub(x.r.grp).label] : []), ...x.sc.subjects.map((s) => p2(s.points)), x.sc.total]));
-    const t = (grp ? 5 : 4) + heads.length; for (let c = 1; c <= t; c++) if (c !== 3) ws.getColumn(c).alignment = { horizontal: 'center' };
-    ws.getColumn(t).numFmt = '0.0'; ws.getColumn(t).font = { bold: true }; head(ws); border(ws); page(ws); if (heads.length < 4 && !grp) ws.pageSetup.orientation = 'portrait'; return ws;
+    ws.columns = [['Yer', 6], ['İş nömrəsi', 12], ['Ad, soyad', 34], ...(M ? [['Məktəb', 30], ['Müəllim', 26]] : []), ...(grp ? [['Qrup', 12]] : []), ...heads.map((h) => [h, 17]), [`Ümumi bal (${max})`, 15]].map(([header, width]) => ({ header, width }));
+    rs.forEach((x, i) => ws.addRow([i + 1, no5(x.r.work_no), safe(x.s?.full_name || ''), ...(M ? [safe(x.r.sch || ''), safe(x.r.tn || '')] : []), ...(grp ? [sub(x.r.grp).label] : []), ...x.sc.subjects.map((s) => p2(s.points)), x.sc.total]));
+    const t = (grp ? 5 : 4) + (M ? 2 : 0) + heads.length; for (let c = 1; c <= t; c++) if (c !== 3 && !(M && (c === 4 || c === 5))) ws.getColumn(c).alignment = { horizontal: 'center' };
+    ws.getColumn(t).numFmt = '0.0'; ws.getColumn(t).font = { bold: true }; head(ws); border(ws); page(ws); if (M) ws.autoFilter = { from: 'A1', to: { row: 1, column: t } }; if (heads.length < 4 && !grp && !M) ws.pageSetup.orientation = 'portrait'; return ws;
   };
   const groups = groupsOf(exam).filter((g) => rows.some((x) => x.r.grp === g.id));
   if (groups.length > 1) main('Hamısı', rows, ['1-ci fənn (150)', '2-ci fənn (150)', '3-cü fənn (100)'], true);
@@ -27,7 +27,7 @@ async function download(wb, name) {
   const a = Object.assign(document.createElement('a'), { href: url, download: name.replace(/[^\p{L}\p{N} ._-]/gu, ' ') + '.xlsx' });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-export const exportExcel = async (exam, results, who) => download(await buildWorkbook(await load(), exam, results, who), `${exam.title} ${dateAz(exam.exam_date)}`);
+export const exportExcel = async (exam, results, who, extra = '') => download(await buildWorkbook(await load(), exam, results, who), `${exam.title} ${extra ? extra + ' ' : ''}${dateAz(exam.exam_date)}`);
 const border = (ws) => ws.eachRow((row) => row.eachCell((c) => { c.border = Object.fromEntries(['top', 'left', 'bottom', 'right'].map((k) => [k, { style: 'thin', color: { argb: 'FFBCC5D6' } }])); }));
 // siyahı və müəllim sütunları yalnız verilibsə yazılır
 export async function exportList(name, students) {
@@ -41,10 +41,10 @@ export async function exportList(name, students) {
 // admin: bütün müəllimlərin bütün nəticələri bir cədvəldə
 export async function exportAll(rows) {
   const X = await load(), wb = new X.Workbook(), ws = wb.addWorksheet('Bütün nəticələr');
-  ws.columns = [['Müəllim', 28], ['Sınaq', 24], ['Tarix', 12], ['İş nömrəsi', 11], ['Ad, soyad', 32], ['Qrup', 13], ['1-ci fənn', 17], ['Bal', 9], ['2-ci fənn', 17], ['Bal', 9], ['3-cü fənn', 17], ['Bal', 9], ['Ümumi bal', 12]].map(([header, width]) => ({ header, width }));
-  [...rows].sort((a, b) => a.teacher.full_name.localeCompare(b.teacher.full_name, 'az') || (a.exam.exam_date < b.exam.exam_date ? 1 : a.exam.exam_date > b.exam.exam_date ? -1 : 0) || a.exam.title.localeCompare(b.exam.title, 'az') || b.sc.total - a.sc.total)
-    .forEach((x) => ws.addRow([safe(x.teacher.full_name), safe(x.exam.title), dateAz(x.exam.exam_date), no5(x.r.work_no), safe(x.s?.full_name || ''), sub(x.r.grp).label, ...x.sc.subjects.flatMap((s) => [s.name, p2(s.points)]), x.sc.total]));
-  ws.getColumn(13).font = { bold: true }; ws.getColumn(13).numFmt = '0.0'; head(ws); ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: { row: 1, column: 13 } }; border(ws); page(ws);
+  ws.columns = [['Məktəb', 32], ['Müəllim', 28], ['Sınaq', 24], ['Tarix', 12], ['İş nömrəsi', 11], ['Ad, soyad', 32], ['Qrup', 13], ['1-ci fənn', 17], ['Bal', 9], ['2-ci fənn', 17], ['Bal', 9], ['3-cü fənn', 17], ['Bal', 9], ['Ümumi bal', 12]].map(([header, width]) => ({ header, width }));
+  [...rows].sort((a, b) => (a.teacher.school || '').localeCompare(b.teacher.school || '', 'az') || a.teacher.full_name.localeCompare(b.teacher.full_name, 'az') || (a.exam.exam_date < b.exam.exam_date ? 1 : a.exam.exam_date > b.exam.exam_date ? -1 : 0) || a.exam.title.localeCompare(b.exam.title, 'az') || b.sc.total - a.sc.total)
+    .forEach((x) => ws.addRow([safe(x.teacher.school || ''), safe(x.teacher.full_name), safe(x.exam.title), dateAz(x.exam.exam_date), no5(x.r.work_no), safe(x.s?.full_name || ''), sub(x.r.grp).label, ...x.sc.subjects.flatMap((s) => [s.name, p2(s.points)]), x.sc.total]));
+  ws.getColumn(14).font = { bold: true }; ws.getColumn(14).numFmt = '0.0'; head(ws); ws.views = [{ state: 'frozen', ySplit: 1 }]; ws.autoFilter = { from: 'A1', to: { row: 1, column: 14 } }; border(ws); page(ws);
   await download(wb, 'Bütün müəllimlərin nəticələri');
 }
 

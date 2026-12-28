@@ -1,7 +1,7 @@
 // Buraxılış kartının və yazılı vərəqlərin həndəsəsi, mm. PDF də, skan da buradan oxuyur, ona görə həmişə üst-üstə düşür.
-import { specs } from './model.js?v=6';
+import { specs } from './model.js?v=7';
 import { CARD } from './card.js';
-import { BASE } from './bbase.js?v=14';
+import { BASE } from './bbase.js?v=15';
 const NO = CARD.no.map((c) => c.map(([x, y, r], d) => [x, y, r, BASE['d' + d] ?? .1]));
 export const COL = [11.3, 74.6, 137.9], CW = 60.8, ROW0 = 86.4, ROWP = 5.5;
 const ring = (x, y, r, k) => [x, y, r, BASE[k] ?? .1];
