@@ -1,15 +1,15 @@
 import { rpc, auth, store, NetError } from './api.js?v=2';
-import { GROUPS, SUBS, KINDS, kindOf, isB, nums, runs, specs, groupsOf, maxOf, sub, score, getKey, keyState, keyLeft, keySize, parseKey, cleanNum, fmt, fmt2, no5, dateAz, LETTERS, VARIANTS, mRows, mToggle } from './model.js?v=7';
-import { esc, summary, cardView, legend, head } from './view.js?v=16';
-import { exportExcel, exportList, exportAll, readNames } from './excel.js?v=16';
-import { openScanner, pagesOf, readIm, WHY } from './scan.js?v=16';
-import { Pages, packPage, packRaw } from './pages.js?v=16';
-import { markTab } from './marking.js?v=16';
-import { report } from './report.js?v=16';
-import { openCards } from './cards.js?v=16';
-import { linkBox, markPage } from './links.js?v=16';
-import { layout, BLOK_SHEETS } from './bcard.js?v=16';
-import { band, avatar, day, wn, ago, empty, skel, histo, themeBtn, themeSeg, CHEV } from './ui.js?v=16';
+import { GROUPS, SUBS, KINDS, kindOf, isB, nums, runs, specs, groupsOf, maxOf, sub, score, getKey, keyState, keyLeft, keySize, parseKey, cleanNum, fmt, fmt2, no5, dateAz, LETTERS, VARIANTS, mRows, mToggle } from './model.js?v=8';
+import { esc, summary, cardView, legend, head } from './view.js?v=17';
+import { exportExcel, exportList, exportAll, readNames } from './excel.js?v=17';
+import { openScanner, pagesOf, readIm, WHY } from './scan.js?v=17';
+import { Pages, packPage, packRaw } from './pages.js?v=17';
+import { markTab } from './marking.js?v=17';
+import { report } from './report.js?v=17';
+import { openCards } from './cards.js?v=17';
+import { linkBox, markPage } from './links.js?v=17';
+import { layout, BLOK_SHEETS } from './bcard.js?v=17';
+import { band, avatar, day, wn, ago, empty, skel, histo, themeBtn, themeSeg, CHEV } from './ui.js?v=17';
 import { brand, field, tilt, countUp, onView, demo, scenes, opening, whenOpen } from './fx.js?v=12';
 opening();
 
@@ -154,21 +154,22 @@ function exams(B = false) {
     : empty(!A ? `Hələ ${B ? 'buraxılış' : 'blok'} sınağı yoxdur. Sınağı admin yaradır və müəllimlərə açır, onda burada görünəcək. Bu vaxta qədər şagirdlərinizi əlavə edə bilərsiniz.` : B ? 'Hələ buraxılış sınağı yoxdur. «Yeni sınaq» düyməsini basıb sinfi seçin. Suallar və bal DİM-in buraxılış qaydası ilədir.' : 'Hələ sınaq yoxdur. Yeni sınaq yaradın, cavab açarlarını yazın və kartları skan edin.')}</div>
   <aside class="list">${left < 0 ? '' : `<div class="box"><h2>Başlanğıc</h2><ol class="way">${steps.map(([k, t, ok], i) => `<li class="${ok ? 'ok' : i === left ? 'now' : ''}"><button data-w="${k}" ${!last && 'key res set open'.includes(k) ? 'disabled' : ''}><i>${i + 1}</i>${t}</button></li>`).join('')}</ol></div>`}
   <div class="box pr"><svg viewBox="0 0 60 84" width="60" height="84" aria-hidden="true"><rect x="1" y="1" width="58" height="82" rx="3" fill="#fff" stroke="#b4bed3"/>${[[5, 5], [49, 5], [5, 73], [49, 73]].map(([x, y]) => `<rect x="${x}" y="${y}" width="6" height="6" fill="#14224a"/>`).join('')}${[0, 1, 2, 3, 4, 5].map((q) => [0, 1, 2, 3, 4].map((c) => `<circle cx="${14 + c * 8}" cy="${20 + q * 9}" r="2.9" fill="${c === [1, 3, 0, 4, 2, 1][q] ? '#1f4fd8' : '#fff'}" stroke="${c === [1, 3, 0, 4, 2, 1][q] ? '#1f4fd8' : '#8d98b3'}"/>`).join('')).join('')}</svg><div class="list"><h2>Cavab kartı</h2><p class="mut">${B ? 'Cavab kartı və yazılı cavab vərəqləri birlikdədir.' : 'Kodlaşdırma kartı və yazılı cavab vərəqləri birlikdədir.'} Hamı üçün eynidir. Çapda ölçü 100% (Actual size) olsun ki, künc nişanları kəsilməsin.</p><div class="row"><button class="b" id="kc">Kartı yüklə (PDF)</button></div></div></div></aside></div>`, B ? 'bura' : 'exams');
-  $('#kc').onclick = () => cardsDialog(B ? last || { settings: { kind: 'b11' } } : { settings: {} }, B);
+  $('#kc').onclick = () => cardsDialog(B ? last || { settings: { kind: 'b11n' } } : { settings: {} }, B);
   app.querySelectorAll('[data-w]').forEach((b) => { b.onclick = () => { const k = b.dataset.w; if (k === 'new') $('#ne').click(); else if (k === 'students') { ui.tab = k; panel(); } else if (k === 'card') $('#kc').click(); else { ui.et = k === 'open' ? 'set' : k; location.hash = 'sinaq/' + last.id; } }; });
   app.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { location.hash = 'sinaq/' + b.dataset.id; }; });
   app.querySelectorAll('[data-ed]').forEach((b) => { b.onclick = () => editExam(D.exams.find((e) => e.id === b.dataset.ed), again); });
   app.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => removeExam(D.exams.find((e) => e.id === b.dataset.rm), again); });
-  if (A) $('#ne').onclick = () => { const d = dialog(`${dh('Yeni sınaq')}<form class="list"><label class="f">Sınağın adı<input type="text" name="t" maxlength="120" placeholder="Sınaq 1" required></label><label class="f">Tarix<input type="date" name="d" value="${today()}" required></label>${B ? `<label class="f">Sinif və model<select name="k">${['b11', 'b9', 'b11n'].map((k) => `<option value="${k}">${KINDS[k].short}</option>`).join('')}</select></label><p class="sm mut" data-kn></p>` : ''}<label class="row"><input type="checkbox" name="s" checked style="width:22px;height:22px"><span class="grow">Müəllimlərə indi aç. Onlar öz şagirdlərini bu sınağa qoşa biləcək</span></label><button class="b p">Yarat</button></form>`);
+  if (A) $('#ne').onclick = () => { const d = dialog(`${dh('Yeni sınaq')}<form class="list"><label class="f">Sınağın adı<input type="text" name="t" maxlength="120" placeholder="Sınaq 1" required></label><label class="f">Tarix<input type="date" name="d" value="${today()}" required></label>${B ? `<label class="f">Sinif<select name="k">${['b11n', 'b9'].map((k) => `<option value="${k}">${KINDS[k].short}</option>`).join('')}</select></label><p class="sm mut" data-kn></p>` : ''}<label class="row"><input type="checkbox" name="s" checked style="width:22px;height:22px"><span class="grow">Müəllimlərə indi aç. Onlar öz şagirdlərini bu sınağa qoşa biləcək</span></label><button class="b p">Yarat</button></form>`);
     if (B) { const k = $('[name=k]', d), say = () => { $('[data-kn]', d).textContent = kindText(k.value); }; k.onchange = say; say(); }
     $('form', d).onsubmit = (e) => { e.preventDefault(); run(async () => { let x = await auth('exam_create', { p_title: e.target.t.value, p_date: e.target.d.value }); const f = e.target; if (B || f.s.checked) x = await auth('exam_update', { p_id: x.id, p_patch: { shared: f.s.checked, ...(B ? { settings: { kind: f.k.value } } : {}) } }); D.exams.unshift(x); d.close(); ui.et = 'key'; location.hash = 'sinaq/' + x.id; }, $('.p', d)); }; };
 }
 const kindText = (k) => `${specs({ settings: { kind: k } }, 'B').map((S) => `${S.name}: ${S.c.length} qapalı${S.k.length ? `, ${S.k.length} kodlaşdırılan` : ''}${S.t ? ', 1 doğru/yanlış' : ''}${S.e ? ', 1 yazı işi' : S.w.length ? `, ${S.w.length} yazılı` : ''}`).join('. ')}. Cəmi 300 bal, səhv cavab bal aparmır.${k === 'b11n' ? ' Bu, xarici dildə 2027 üçün elan olunan modeldir. DİM düsturu açıqlamayıb, 9-cu sinifdəki kimi hesablanır.' : ''}`;
 // kart hamı üçün eynidir, adla ayrıca kart yoxdur
+const BK = (x) => ['b11n', 'b9', ...(kindOf(x) === 'b11' ? ['b11'] : [])];
 function cardsDialog(x, B) {
-  const d = dialog(`${dh(B ? 'Buraxılış kartı' : 'Blok kartı')}<form class="list"><label class="f">${B ? 'Sinif və model' : 'Yazılı cavab üçün yer'}<select name="k">${B ? ['b11', 'b9', 'b11n'].map((k) => `<option value="${k}" ${k === kindOf(x) ? 'selected' : ''}>${KINDS[k].short}</option>`).join('') : '<option value="3">3 səhifə: kart və 2 yazılı vərəq</option><option value="4">4 səhifə: kart və hər fənnə 1 yazılı vərəq</option>'}</select></label>
+  const d = dialog(`${dh(B ? 'Buraxılış kartı' : 'Blok kartı')}<form class="list">${B ? `<label class="f">Sinif<select name="k">${BK(x).map((k) => `<option value="${k}" ${k === kindOf(x) ? 'selected' : ''}>${KINDS[k].short}</option>`).join('')}</select></label>` : '<p>4 səhifə: kodlaşdırma kartı və hər fənn üçün bir yazılı vərəq.</p>'}
     <p class="sm mut">Kart hamı üçün eynidir, bir dəfə çap edib çoxaldın. Şagird hər səhifədə iş nömrəsini doldurur, ad və soyad skan zamanı özü tapılır. Çapda ölçü 100% olsun.</p><button class="b p">PDF yüklə</button></form>`);
-  $('form', d).onsubmit = (e) => { e.preventDefault(); const k = e.target.k.value; run(async () => { toast('PDF hazırlanır…'); await openCards(!B || k === kindOf(x) ? x : { settings: { kind: k } }, B ? null : k); d.close(); toast('PDF hazırdır'); }, $('.p', d)); };
+  $('form', d).onsubmit = (e) => { e.preventDefault(); const k = B ? e.target.k.value : 'blok'; run(async () => { toast('PDF hazırlanır…'); await openCards(!B || k === kindOf(x) ? x : { settings: { kind: k } }); d.close(); toast('PDF hazırdır'); }, $('.p', d)); };
 }
 
 function editExam(x, after) {
@@ -250,7 +251,7 @@ function resTab(loading) {
 const FL = { 'zəif': 'zəif doldurulub', iki: 'iki cavab var', pozulub: 'pozulmuş iz var', 'boşluq': 'arada boş xana var', yoxdur: 'doldurulmayıb' };
 const flagText = (f) => { const h = { no: 'İş nömrəsi', variant: 'Variant', sinif: 'Sinif', qrup: 'Qrup', alt: 'Alt qrup' }[f.p]; if (h) return `${h}: ${FL[f.t] || f.t}`;
   const S = specs(exam, isB(exam) ? 'B' : flagText.g || '1RK')[f.s], n = f.p === 'm' ? S.m : f.p === 't' ? S.t : S[f.p]?.[f.q]; return `${isB(exam) ? S.name + ', sual' : 'Sual'} ${n}: ${FL[f.t] || f.t}`; };
-const pageName = (p) => (p > 6 ? `Əlavə şəkil ${p - 6}` : p === 1 ? 'Kartın şəkli' : !isB(exam) ? BLOK_SHEETS.find((h) => h.page === p)?.name || 'Arxa üz (yazılı)' : (() => { const G = layout(exam), h = G.sheets.find((x) => x.page === p); return h ? `${G.S[h.s].name}${h.part ? ' ' + h.part[0] : ''} (yazılı)` : `Vərəq ${p}`; })());
+const pageName = (p) => (p > 6 ? `Əlavə şəkil ${p - 6}` : p === 1 ? 'Kartın şəkli' : !isB(exam) ? BLOK_SHEETS.find((h) => h.page === p)?.name || `Vərəq ${p}` : (() => { const G = layout(exam), h = G.sheets.find((x) => x.page === p); return h ? `${G.S[h.s].name}${h.part ? ' ' + h.part[0] : ''} (yazılı)` : `Vərəq ${p}`; })());
 function resultDialog(orig) {
   flagText.g = orig.grp;
   const r = structuredClone(orig); let dirty = false, seePg = 0, fix = false; const touched = new Set(); const pgs = () => pg?.list(orig.work_no) || []; const d = dialog('', true), box = $('.dlg', d);
@@ -328,7 +329,7 @@ function setTab() {
     <div><button class="b ${exam.is_public ? '' : 'p'}" id="pu">${exam.is_public ? 'Nəticələri bağla' : 'Nəticələri aç'}</button></div>
     ${exam.is_public ? `<div class="note ok">Şagird bu adı yazır: <b style="font-size:1.25rem">${esc(exam.title)}</b><br><span class="sm">Böyük-kiçik hərf və boşluq fərq etmir. Adı aşağıda dəyişə bilərsiniz.</span></div><label class="f">Və ya link göndərin, onda ad özü yazılır<input type="text" readonly value="${esc(link)}"></label><div><button class="b" id="cp">Linki kopyala</button></div>` : ''}</div>
   <div class="box"><h2>Sınağın ayarları</h2><form class="list" id="ed"><label class="f">Ad<input type="text" name="t" value="${esc(exam.title)}" maxlength="120" required></label><label class="f">Tarix<input type="date" name="d" value="${exam.exam_date}" required></label>
-    ${B ? `<p class="note ok"><b>${KINDS[kindOf(exam)].name}.</b> ${kindText(kindOf(exam))}</p>${SP.map((S) => `<label class="f">${{ a: 'Tədris dili', m: 'Riyaziyyat', x: 'Xarici dil' }[S.id]}, fənnin adı<input type="text" name="n_${S.id}" value="${esc(S.name)}" maxlength="24" required></label>${S.e ? '' : `<label class="f">${esc(S.name)}: yazılı sualların nömrələri (${S.w.length} sual)<input type="text" name="w_${S.id}" value="${runs(S.w)}" ${lock ? 'disabled' : ''}></label>`}`).join('')}<p class="sm mut">${lock ? 'Açar və ya nəticə olanda sual nömrələrini dəyişmək olmur.' : 'Nömrələr DİM sırası ilədir. Sizin testdə başqadırsa, kartları çap etməzdən əvvəl burada dəyişin.'}</p>` : ''}
+    ${B ? `<p class="note ok"><b>${KINDS[kindOf(exam)].name}.</b> ${kindText(kindOf(exam))}</p>${SP.map((S) => `<label class="f">${{ a: 'Tədris dili', m: 'Riyaziyyat', x: 'Xarici dil' }[S.id]}, fənnin adı<input type="text" name="n_${S.id}" value="${esc(S.name)}" maxlength="24" required></label>${S.e ? '' : `<label class="f">${esc(S.name)}: yazılı sualların nömrələri (${S.w.length} sual)<input type="text" name="w_${S.id}" value="${runs(S.w)}" ${lock || KINDS[kindOf(exam)].fixed ? 'disabled' : ''}></label>`}`).join('')}<p class="sm mut">${KINDS[kindOf(exam)].fixed ? 'Sual nömrələri çap olunan kartdakı kimidir.' : lock ? 'Açar və ya nəticə olanda sual nömrələrini dəyişmək olmur.' : 'Nömrələr DİM sırası ilədir. Sizin testdə başqadırsa, kartları çap etməzdən əvvəl burada dəyişin.'}</p>` : ''}
     <label class="row" ${B ? 'hidden' : ''}><input type="checkbox" name="p" ${pen ? 'checked' : ''} style="width:22px;height:22px"><span class="grow">Qapalı suallarda 4 səhv 1 düzü aparsın (DİM qaydası)</span></label><div class="row sp"><button class="b">Saxla</button><button type="button" class="b d" id="de">Sınağı sil</button></div></form></div>
   <div class="box"><h2>Kart və vərəqlərin şəkilləri</h2><p class="mut">${pg?.has.size ? `Bu sınaqda ${[...pg.has.values()].reduce((n, x) => n + x.size, 0)} səhifə saxlanılıb, ${fmt(mb)} MB. Şəkillər üçün ayrılan yerin ${pg.used}%-i doludur.` : 'Bu sınaqda hələ şəkil yoxdur.'} Yoxlama bitəndən sonra şəkilləri silsəniz, ballar qalır.</p>${pg?.has.size ? '<div><button class="b d" id="pd">Şəkilləri sil</button></div>' : ''}</div>`;
   if ($('#pd')) $('#pd').onclick = async (e) => { const btn = e.target; if (await confirmBox('Bu sınağın bütün kart və yazılı vərəq şəkilləri silinsin? Ballar və cavablar qalacaq. Şəkilləri geri qaytarmaq olmur.', 'Şəkilləri sil')) run(async () => { await pg.drop(); await pg.load(); setTab(); toast('Şəkillər silindi'); }, btn); };
@@ -370,15 +371,14 @@ const askExists = (no, old, image) => new Promise((ok) => {
   const d = dialog(`${dh(`${no5(no)} artıq var`)}<p>Bu iş nömrəsi ilə başqa cavablar saxlanılıb${old ? ` (${fmt(score(exam, old).total)} bal)` : ''}. Şagird nömrəni səhv doldurmuş ola bilər.</p><img alt="Yeni skan olunan kart"><div class="row"><button class="b p" data-a="fix">İş nömrəsini düzəlt</button><button class="b" data-a="rep">Köhnəni əvəz et</button><button class="b" data-x>Bu kartı burax</button></div>`);
   $('img', d).src = image; let v = null; d.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { v = b.dataset.a; d.close(); }; }); d.addEventListener('close', () => ok(v));
 });
-let last = null; // son oxunan kart: blokun arxa üzü ona aid edilir
-// yazılı vərəq: iş nömrəsi vərəqdən, blokun arxa üzündə isə bir əvvəlki kartdan götürülür
+// yazılı vərəq: iş nömrəsi vərəqin özündən oxunur
 const askNo = (r, msg) => new Promise((ok) => {
   const list = D.students.filter((s) => results.some((x) => x.work_no === s.work_no)), d = dialog(`${dh('Bu vərəq kimindir?')}<p class="note">${esc(msg)}</p><img alt="Vərəqin şəkli"><form class="list"><label class="f">İş nömrəsi<input type="text" name="n" inputmode="numeric" maxlength="5" pattern="[0-9]{1,5}" value="${r.no ? no5(r.no) : ''}" list="wl" required></label><datalist id="wl">${(list.length ? list : D.students).map((s) => `<option value="${no5(s.work_no)}">${esc(s.full_name)}</option>`).join('')}</datalist><div class="row"><button class="b p">Saxla</button><button type="button" class="b" data-x>Bu vərəqi burax</button></div></form>`);
   $('img', d).src = r.image(); let v = null; $('form', d).onsubmit = (e) => { e.preventDefault(); const n = +e.target.n.value; if (n) { v = n; d.close(); } }; d.addEventListener('close', () => ok(v));
 });
 async function onSheet(r) {
   let no = r.no;
-  if (r.back) { if (last?.back) { no = last.no; last.back = false; } else no = await askNo(r, 'Bu, köhnə kartın arxa üzüdür, orada iş nömrəsi yoxdur. Əvvəl kartın ön üzünü, sonra arxasını skan edin, onda özü tapılır.'); } else if (!no || r.flags.some((f) => f.p === 'no')) no = await askNo(r, no ? 'İş nömrəsi aydın deyil, yoxlayın.' : 'İş nömrəsi oxunmadı. Vərəqə baxıb özünüz yazın.');
+  if (!no || r.flags.some((f) => f.p === 'no')) no = await askNo(r, no ? 'İş nömrəsi aydın deyil, yoxlayın.' : 'İş nömrəsi oxunmadı. Vərəqə baxıb özünüz yazın.');
   if (!no) return null; const { im, map } = r; pg.put(no, r.page, async () => packPage(im, map, 5));
   const s = who(no), notes = [!results.some((x) => x.work_no === no) && 'cavab kartı hələ oxunmayıb', !s && D.students.length && !isAdm() && 'bu nömrə siyahıda yoxdur', otherClass(no)].filter(Boolean);
   return { warn: !!notes.length, html: `<div class="grow"><b>${esc(s?.full_name || no5(no))}</b><div class="sm mut num">${no5(no)}, ${pageName(r.page)}${notes.length ? '. ' + esc(notes.join(', ')) : ''}</div></div>` };
@@ -390,7 +390,7 @@ const thumb = (im) => { const c = document.createElement('canvas'), k = Math.min
 async function uploadDialog() {
   await saveKeys.now(); const d = dialog(`${dh('Şəkilləri yüklə')}<p class="mut">Cavab kartlarının və yazılı vərəqlərin şəkillərini, ya da skanerdən çıxan PDF-i birlikdə seçin. Kimin olduğu və hansı vərəq olduğu özü tapılır.</p>
     <label class="drop"><b>Faylları bura atın və ya seçin</b><span class="sm mut">Şəkil (JPG, PNG) və PDF, hamısı birdən</span><span class="b p">Faylları seç</span><input type="file" accept="image/*,.pdf,application/pdf" multiple data-fi></label><p class="num" data-pr hidden></p><div class="ulog" data-lg aria-live="polite"></div>`, true);
-  const lg = $('[data-lg]', d), pr = $('[data-pr]', d), dz = $('.drop', d); let busy = false, ok = 0, n = 0, bad = 0; last = null; scanning = true;
+  const lg = $('[data-lg]', d), pr = $('[data-pr]', d), dz = $('.drop', d); let busy = false, ok = 0, n = 0, bad = 0; scanning = true;
   const row = (cls, html) => { const x = document.createElement('div'); x.className = 'ur ' + cls; x.innerHTML = html; lg.prepend(x); return x; };
   const go = async (files) => {
     if (busy || !files.length) return; busy = true; pr.hidden = false; dz.classList.add('off'); const fs = [...files].sort((a, b) => a.name.localeCompare(b.name, 'az', { numeric: true }));
@@ -427,7 +427,7 @@ async function onCard(r) {
     if (out.status === 'exists') { const a = await askExists(r.no, old, img()); if (!a) return null; if (a === 'rep') replace = true; else r.fix = true; continue; }
     const res = { id: out.id, work_no: q.no, grp: q.grp, variant: q.variant, sinif: q.sinif, answers: q.answers, flags: q.flags, scanned_at: new Date().toISOString(), ...(out.tid ? { answers: out.answers, tid: out.tid, tn: out.tn, sch: out.sch, fn: out.fn, ln: out.ln } : {}) };
     if (out.status !== 'same') { results = [res, ...results.filter((x) => x.work_no !== q.no)]; exam.count = results.length; }
-    if (r.im && !wait) { const { im, map } = r; pg.put(q.no, 1, async () => packPage(im, map, 3)); } last = { no: q.no, back: !isB(exam) }; flagText.g = q.grp;
+    if (r.im && !wait) { const { im, map } = r; pg.put(q.no, 1, async () => packPage(im, map, 3)); } flagText.g = q.grp;
     const s = who(q.no), sc = score(exam, res), notes = [out.status === 'same' && 'bu kart artıq skan olunub', wait && 'internet yoxdur, telefonda gözləyir', !s && D.students.length && 'bu nömrə siyahıda yoxdur', otherClass(q.no), sc.noKey && !exam.locked && 'cavab açarı natamamdır', q.flags.length && `${new Set(q.flags.map(flagText)).size} yeri yoxlayın`].filter(Boolean);
     return { same: out.status === 'same', warn: !!notes.length, html: `<div class="grow"><b>${esc(s?.full_name || no5(q.no))}</b><div class="sm mut num">${no5(q.no)}, ${isB(exam) ? 'variant' : sub(q.grp).label} ${q.variant}${notes.length ? '. ' + esc(notes.join(', ')) : ''}</div></div><span class="big num">${fmt(sc.total)}</span>` };
   }
@@ -435,7 +435,7 @@ async function onCard(r) {
 async function startScan() {
   if (exam.key && !anyKey() && !(await confirmBox('Bu sınağın cavab açarı hələ yazılmayıb. Kartları indi skan edib açarı sonra da yaza bilərsiniz, ballar özü hesablanacaq.', 'Açarsız skan et'))) return;
   await saveKeys.now(); scanning = true; ui.et = 'res';
-  last = null; openScanner({ title: exam.title, exam, onCard: onPage, onClose: async () => { scanning = false; if (pg.n) { toast('Şəkillər saxlanılır…'); await pg.q; } if (exam) examPage(); flush(); } });
+  openScanner({ title: exam.title, exam, onCard: onPage, onClose: async () => { scanning = false; if (pg.n) { toast('Şəkillər saxlanılır…'); await pg.q; } if (exam) examPage(); flush(); } });
 }
 
 /* ---------- şagirdlər ---------- */

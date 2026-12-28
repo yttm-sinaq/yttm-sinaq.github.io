@@ -1,7 +1,9 @@
 // Cavab kartının şəkildən oxunması. Hər şey cihazın özündə hesablanır.
 import { CORNERS, CORNER, CARD } from './card.js';
-import { mStr, isB, KINDS, kindOf } from './model.js?v=7';
-import { layout, codeBits, COL, HEAD, BLOK_DOT } from './bcard.js?v=16';
+import { mStr, isB, KINDS, kindOf } from './model.js?v=8';
+import { layout, codeBits, HEADS, headsOf } from './bcard.js?v=17';
+import { BLOK } from './kart.js?v=17';
+BLOK.blok = CARD.blok = true;
 
 const GR = ['1', '2', '3', '4'], ALT = ['Rİ', 'RK', 'DT', 'TC'], DIG = '0123456789.';
 export function toGray(d, w, h) {
@@ -115,7 +117,7 @@ const blocksOf = (G) => {
   add(G.no.flatMap((c) => c.slice(0, 5))); add(G.no.flatMap((c) => c.slice(5)));
   add([...G.variant, ...(G.sinif || [])]); add(G.qrup || []); add(G.alt || []);
   for (const s of G.subjects) {
-    if (G === CARD) for (const [a, b] of [[0, 4], [4, 8], [8, 11], [11, 15], [15, 19], [19, 22]]) add(s.c.slice(a, b).flat());
+    if (G.blok) for (const [a, b] of [[0, 4], [4, 8], [8, 11], [11, 15], [15, 19], [19, 22]]) add(s.c.slice(a, b).flat());
     else { // buraxılış: yaxın sətirlər bir blokdur
       let l = []; for (const q of s.c) { const p = l[l.length - 1]; if (p && (l.length > 3 || q[0][0] !== p[0][0] || q[0][1] - p[0][1] > 12)) { add(l.flat()); l = []; } l.push(q); } add(l.flat());
     }
@@ -176,54 +178,49 @@ function bestPose(im, P, probe) {
 }
 /* {ok:false, why} — 'corners': kart tam görünmür, 'blur': aydın deyil.
    {ok:true, page:1, no, grp, variant, sinif, answers, flags, corners, map} */
+const fitAt = (im, H, B) => { const p = B.b.slice(0, 12).map((b) => local(H, b)); let m = -9; for (let dx = -.9; dx <= .91; dx += .3) for (let dy = -.9; dy <= .91; dy += .3) m = Math.max(m, fitScore(im, p, dx, dy)); return m; };
+// iki blok kartı var: müəllimin yenisi və köhnəsi. Yalnız 23–30-cu sualların yeri fərqlidir, hansı uyğundursa, o oxunur
+const LOW = new Map([BLOK, CARD].map((G) => [G, blocks(G).filter((b) => b.y > 145)]));
 export function readCard(im, P = [...poses(im)]) {
-  const best = bestPose(im, P, BLOCKS.filter((_, i) => i % 3 === 0));
+  const best = bestPose(im, P, BLOCKS.filter((b, i) => b.y < 145 && i % 2 === 0));
   if (!best || best.s < .05) return { ok: false, why: 'corners' };
-  const { map, q } = align(im, best.H, BLOCKS);
+  const [G] = [...LOW].map(([g, l]) => [g, l.reduce((s, b) => s + fitAt(im, best.H, b), 0) / l.length]).sort((a, b) => b[1] - a[1])[0];
+  const { map, q } = align(im, best.H, blocks(G));
   if (q < .1) return { ok: false, why: best.s < .1 ? 'corners' : 'blur', corners: best.c };
-  return { ...marks(im, map, best.H, CARD), page: 1, map, corners: best.c, q };
+  return { ...marks(im, map, best.H, G), page: 1, map, corners: best.c, q };
 }
-/* Blokun arxa üzü: 3×3 çərçivə. Yuxarı-aşağı istiqamət «Cavab:» xəttindən bilinir: o, çərçivənin altından 2,5 mm yuxarıdadır.
-   Kağız əyilə bilər, ona görə hər parça öz sürüşməsini tapır. */
-function backScore(im, H) {
-  const v = [], seg = (x0, x1, y, k) => { let s = 0, w = 0; for (let i = 0; i < 11; i++) { const f = i / 10, x = x0 + (x1 - x0) * f, yy = y + k * (f - .5), at = (Y) => { const [u, z] = H(x, Y); return px(im, u, z); }, o = Math.max(at(yy - .9), at(yy + .9)); s += o - at(yy); w += o; } return s / w; };
-  for (const s of COL) for (const [a, b] of [[17, 36], [37, 56]]) for (const y of [101.6, 193.3]) {
-    let m = -9, d0 = 0, k0 = 0; for (let d = -3.6; d <= 3.61; d += .2) for (const k of [-.6, 0, .6]) { const q = Math.min(seg(s + a, s + b, y + d, k), seg(s + a, s + b, y + 2.1 + d, k)); if (q > m) { m = q; d0 = d; k0 = k; } }
-    const near = (z) => Math.max(...[-.4, -.2, 0, .2, .4].map((e) => seg(s + a, s + b, z + d0 + e, k0)));
-    v.push({ m, up: near(y - 2.5) - near(y + 4.5) });
-  }
-  const med = (f) => { const o = v.map(f).sort((x, y) => x - y); return (o[5] + o[6]) / 2; };
-  return { frame: med((x) => x.m), up: med((x) => x.up) };
-}
-/* Sınağın növünə görə istənilən səhifəni oxuyur: page 1 cavab kartı, 2+ yazılı vərəq.
-   Blokun arxa üzündə iş nömrəsi yoxdur: {page:2, no:null, back:true} */
+/* Sınağın növünə görə istənilən səhifəni oxuyur: page 1 cavab kartı, 2+ yazılı vərəq. */
 export function readPage(im, exam) {
-  const P = [...poses(im)]; if (!P.length) return { ok: false, why: 'corners' };
+  const P = [...poses(im)]; if (!P.length) return { ok: false, why: 'corners' }; const r = readAs(im, exam, P);
+  if (r.ok || r.why === 'kind') return r;
+  // başqa sınağın kartıdırsa, onu açıq de
+  for (const k in HEADS) if (HEADS[k] !== headsOf(kindOf(exam))) { const h = readHead(im, P, HEADS[k]); if (h.page && h.m > .16) return { ok: false, why: 'kind', corners: h.best.c }; }
+  return r;
+}
+function readAs(im, exam, P) {
   if (!isB(exam)) {
-    const h = readHead(im, P); if (h.page) return h.blok && h.page > 2 && h.page < 7 ? sheetNo(h) : { ok: false, why: 'kind', corners: h.best.c };
-    const r = readCard(im, P); if (r.ok) return r;
-    if (r.why === 'blur') return r;
-    let b = null; for (const { H, c } of P) { const e = backScore(im, H); if (e.frame > .07 && e.up > .06 && (!b || e.frame + e.up > b.e)) b = { e: e.frame + e.up, H, c }; }
-    if (b) return { ok: true, page: 2, no: null, back: true, corners: b.c, map: b.H, flags: [] };
-    return r;
+    const h = readHead(im, P, HEADS.blok); if (h.unsure) return { ok: false, why: 'blur', corners: h.best.c }; if (h.page) return h.blok && h.page > 2 && h.page < 7 ? sheetNo(h) : { ok: false, why: 'kind', corners: h.best.c };
+    return readCard(im, P);
   }
-  const G = layout(exam), h = readHead(im, P); if (h.why) return h;
+  const G = layout(exam), h = readHead(im, P, headsOf(kindOf(exam))); if (h.why) return h; if (h.unsure) return { ok: false, why: 'blur', corners: h.best.c };
   const { page, best } = h; if (!page || h.blok || page > G.sheets.length + 1) return { ok: false, why: 'kind', corners: best.c };
   if (page > 1) return sheetNo(h);
   const { map, q } = align(im, best.H, blocks(G.front)); if (q < .1) return { ok: false, why: 'blur', corners: best.c };
   return { ...marks(im, map, best.H, G.front, KINDS[kindOf(exam)].sinif), page: 1, map, corners: best.c, q };
 }
 // vərəqin başlığı: iş nömrəsi cədvəli və yuxarıdakı səhifə işarəsi. page 0: işarə yoxdur
-const NOB = blocksOf({ no: HEAD.no, variant: [], subjects: [] });
-function readHead(im, P) {
-  const no = NOB, best = bestPose(im, P, no); if (!best || best.s < .06) return { ok: false, why: 'corners' };
+const nob = new WeakMap(), noBlocks = (h) => { if (!nob.has(h)) nob.set(h, blocksOf({ no: h.no, variant: [], subjects: [] })); return nob.get(h); };
+function readHead(im, P, heads) {
+  const [h, best] = heads.map((h) => [h, bestPose(im, P, noBlocks(h))]).sort((a, b) => (b[1]?.s ?? -9) - (a[1]?.s ?? -9))[0], no = noBlocks(h); if (!best || best.s < .06) return { ok: false, why: 'corners' };
   // nömrə cədvəlinə görə kiçik sürüşmə
   let sx = 0, sy = 0, m = -9; const pts = no.map((B) => B.b.map((b) => local(best.H, b))); for (let dx = -1.4; dx <= 1.41; dx += .2) for (let dy = -1.4; dy <= 1.41; dy += .2) { const s = fitScore(im, pts[0], dx, dy) + fitScore(im, pts[1], dx, dy); if (s > m) { m = s; sx = dx; sy = dy; } }
   if (m / 2 < .1) return { ok: false, why: 'blur', corners: best.c };
-  const near = (x, y) => best.H(x + sx, y + sy), R = reader(im, near, best.H), bits = HEAD.code.map((o) => (R.fill(o) > .5 ? 1 : 0)), page = bits[0] * 4 + bits[1] * 2 + bits[2];
-  return { best, R, page: codeBits(page)[3] === bits[3] ? page : 0, blok: R.fill(BLOK_DOT) > .5 };
+  const near = (x, y) => best.H(x + sx, y + sy), R = reader(im, near, best.H), fl = h.code.map(R.fill), bits = fl.map((v) => (v > .5 ? 1 : 0)), p = bits[0] * 4 + bits[1] * 2 + bits[2], dot = h.dot ? R.fill(h.dot) : 0;
+  // işarə dairəsi nə boş, nə doludursa, səhifəni təxmin etmə
+  const page = h.pages ? (dot > .5 && h.pages[bits.join('')]) || 0 : codeBits(p)[3] === bits[3] ? p : 0;
+  return { best, R, h, m: m / 2, page, blok: dot > .5, unsure: page > 0 && fl.some((v) => v > .32 && v < .68) };
 }
-function sheetNo({ best, R, page }) { const f = [], d = HEAD.no.map((c, q) => R.pick(c, { p: 'no', q }, f)); return { ok: true, page, no: d.every((x) => x >= 0) ? +d.join('') || null : null, corners: best.c, map: best.H, flags: f }; }
+function sheetNo({ best, R, h, page }) { const f = [], d = h.no.map((c, q) => R.pick(c, { p: 'no', q }, f)); return { ok: true, page, no: d.every((x) => x >= 0) ? +d.join('') || null : null, corners: best.c, map: best.H, flags: f }; }
 
 const T = .36, LO = .2;
 function reader(im, map, H) {
@@ -265,7 +262,7 @@ function marks(im, map, H, G, sinif) {
   };
   const ds = G.no.map((c, q) => pick(c, { p: 'no', q }));
   const no = ds.every((d) => d >= 0) ? +ds.join('') || null : null;
-  const v = pick(G.variant, { p: 'variant' }), old = G === CARD, si = old ? pick(G.sinif, { p: 'sinif' }) : -1, g = old ? pick(G.qrup, { p: 'qrup' }) : -1, a = old ? pick(G.alt, { p: 'alt' }) : -1;
+  const v = pick(G.variant, { p: 'variant' }), old = !!G.blok, si = G.sinif ? pick(G.sinif, { p: 'sinif' }) : -1, g = old ? pick(G.qrup, { p: 'qrup' }) : -1, a = old ? pick(G.alt, { p: 'alt' }) : -1;
   let grp = old ? null : 'B';
   if (g === 1 || g === 3) grp = GR[g];
   else if (g === 0 && (a === 0 || a === 1)) grp = '1' + ALT[a];
@@ -277,7 +274,7 @@ function marks(im, map, H, G, sinif) {
     ...(s.t?.length ? { t: s.t.map((l) => { const i = pick(l, { p: 't', s: S, q: 0 }); return i === -1 ? '-' : i === -2 ? '*' : 'AB'[i]; }).join('') } : {}),
     w: old ? s.w.map((l, q) => { const i = pick(l, { p: 'w', s: S, q }); return i < 0 ? null : i; }) : Array(G.wn[S]).fill(null),
   }));
-  return { ok: true, no, grp, variant: v < 0 ? null : 'AB'[v], sinif: old ? (si < 0 ? null : [10, 11][si]) : sinif, answers, flags };
+  return { ok: true, no, grp, variant: v < 0 ? null : 'AB'[v], sinif: G.sinif ? (si < 0 ? null : [10, 11][si]) : sinif, answers, flags };
 }
 
 // müəllimin gözlə yoxlaması üçün düzəldilmiş kart şəkli

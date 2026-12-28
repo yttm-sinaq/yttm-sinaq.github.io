@@ -26,7 +26,7 @@ const AZ = { id: 'a', name: 'Azərbaycan dili', n: 30 }, RY = { id: 'm', name: '
 export const KINDS = {
   blok: { name: 'Blok', short: 'Blok', max: 400 },
   b11: { name: 'Buraxılış, 11-ci sinif', short: '11-ci sinif', sinif: 11, max: 300, s: [{ ...AZ, w: '16-20, 26-30', div: 40 }, { ...RY, k: '14-18', w: '19-25', div: 32 }, { ...XD, n: 30, w: '4-6, 27-30', div: 37 }] },
-  b11n: { name: 'Buraxılış, 11-ci sinif (xarici dildə yazı işi)', short: '11-ci sinif, yazı işi ilə', sinif: 11, max: 300, s: [{ ...AZ, w: '16-20, 26-30', div: 40 }, { ...RY, k: '14-18', w: '19-25', div: 32 }, { ...XD, n: 26, e: '26', div: 30 }] },
+  b11n: { name: 'Buraxılış, 10–11-ci sinif', short: '10–11-ci sinif', fixed: true, sinif: 11, max: 300, s: [{ ...AZ, w: '16-20, 26-30', div: 40 }, { ...RY, k: '14-18', w: '19-25', div: 32 }, { ...XD, n: 26, e: '26', div: 30 }] },
   b9: { name: 'Buraxılış, 9-cu sinif', short: '9-cu sinif', sinif: 9, max: 300, s: [{ ...AZ, w: '19-20, 29-30', div: 34 }, { ...RY, k: '16-21', w: '22-25', div: 29 }, { ...XD, n: 26, k: '12, 25', set: true, t: '4', e: '26', div: 30 }] },
 };
 export const kindOf = (e) => (KINDS[e?.settings?.kind] ? e.settings.kind : 'blok');
@@ -39,7 +39,7 @@ export function specs(exam, grp) {
   const kind = kindOf(exam);
   if (kind === 'blok') return sub(grp).subjects.map((name, i) => { const f = i * 30; return { id: name, name, off: f, n: 30, c: rng(f + 1, f + 22), k: rng(f + 23, f + 26), m: f + 27, t: 0, w: rng(f + 28, f + 30), e: false, div: 33, coef: COEF[i], max: COEF[i] * 100, pen: exam.settings?.penalty !== false }; });
   return KINDS[kind].s.map((s) => {
-    const own = nums(exam.settings?.w?.[s.id], s.n), std = nums(s.w), k = nums(s.k), w = s.e ? nums(s.e) : own.length === std.length && !own.some((q) => k.includes(q)) ? own : std, t = +(s.t || 0);
+    const own = KINDS[kind].fixed ? [] : nums(exam.settings?.w?.[s.id], s.n), std = nums(s.w), k = nums(s.k), w = s.e ? nums(s.e) : own.length === std.length && !own.some((q) => k.includes(q)) ? own : std, t = +(s.t || 0);
     return { id: s.id, name: exam.settings?.names?.[s.id] || s.name, off: 0, n: s.n, c: rng(1, s.n).filter((q) => !k.includes(q) && !w.includes(q) && q !== t), k, m: 0, t, w, e: !!s.e, set: !!s.set, div: s.div, coef: 1, max: 100, pen: false };
   });
 }

@@ -1,6 +1,6 @@
 // Nəticə vərəqi: DİM-in nəticə səhifəsi kimi cədvəl. Ekranda da, çapda da eyni görünür. Düz cavab yaşıl, səhv qırmızı.
-import { score, fmt, fmt2, no5, dateAz, sub, mRows, isB, wLab, wVal } from './model.js?v=7';
-import { esc } from './view.js?v=16';
+import { score, fmt, fmt2, no5, dateAz, sub, mRows, isB, wLab, wVal } from './model.js?v=8';
+import { esc } from './view.js?v=17';
 const LAB = { c: 'qapalı testlər', k: 'açıq testlər', m: 'uyğunluq', t: 'doğru/yanlış', w: 'yazı işləri' }, R = { right: '+', wrong: '–', blank: '', half: '½', nokey: '?' }, CL = { right: 'g', wrong: 'r', half: 'h', blank: '', nokey: '' };
 const gcd = (a, b) => (b ? gcd(b, a % b) : a), frac = (d) => { const g = gcd(100, d); return `${100 / g}/${d / g}`; };
 const rows3 = (m) => mRows(m).map((v, i) => (v ? `${i + 1}${v}` : '')).filter(Boolean).join('<br>');

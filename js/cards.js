@@ -1,13 +1,12 @@
-// Cavab kartı və yazılı vərəqlər PDF kimi brauzerin özündə hazırlanır. Kart hamı üçün eynidir: kimin olduğu iş nömrəsindən bilinir.
-import { layout, COL, CW, ROW0, ROWP, rowsIn, rowPos, codeBits, CODE, HEAD, BLOK_DOT, BLOK_SHEETS, BLOK_SETS } from './bcard.js?v=16';
-import { KINDS, kindOf, runs } from './model.js?v=7';
+// Blok və 11-ci sinif kartı müəllimin hazır PDF-idir. 9-cu sinfin kartı brauzerin özündə hazırlanır. Kart hamı üçün eynidir: kimin olduğu iş nömrəsindən bilinir.
+import { layout, COL, CW, ROW0, ROWP, rowsIn, rowPos, codeBits, CODE } from './bcard.js?v=17';
+import { KINDS, kindOf, runs } from './model.js?v=8';
 let lib; const js = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { lib = null; no(new Error('PDF hissəsi yüklənmədi, interneti yoxlayın')); }; document.head.append(s); });
 const load = () => lib ||= (async () => { await Promise.all([js('vendor/pdf-lib.min.js'), js('vendor/fontkit.min.js')]); const f = (n) => fetch(`fonts/${n}.ttf`).then((r) => r.arrayBuffer()); return { P: window.PDFLib, kit: window.fontkit, f: await f('kart'), b: await f('kart-b') }; })();
 const MM = 72 / 25.4;
-// blok: ön üz hazır PDF-dən (src) götürülür, set: 3 və ya 4 səhifəlik kart
-export async function buildCards(L, exam, { src, set = 3 } = {}) {
-  const { P } = L, blok = kindOf(exam) === 'blok', doc = await P.PDFDocument.create(); doc.registerFontkit(L.kit); doc.setTitle(`Cavab kartı, ${KINDS[kindOf(exam)].short}`);
-  const F = await doc.embedFont(L.f, { subset: false }), B = await doc.embedFont(L.b, { subset: false }), G = blok ? { head: HEAD } : layout(exam), K = P.rgb(0, 0, 0), gray = (v) => P.rgb(v, v, v), H = 297;
+export async function buildCards(L, exam) {
+  const { P } = L, doc = await P.PDFDocument.create(); doc.registerFontkit(L.kit); doc.setTitle(`Cavab kartı, ${KINDS[kindOf(exam)].short}`);
+  const F = await doc.embedFont(L.f, { subset: false }), B = await doc.embedFont(L.b, { subset: false }), G = layout(exam), K = P.rgb(0, 0, 0), gray = (v) => P.rgb(v, v, v), H = 297;
   let pg; const Y = (y) => (H - y) * MM;
   const text = (t, x, y, s, { f = F, c = K, a = 'l' } = {}) => { const w = f.widthOfTextAtSize(t, s); pg.drawText(t, { x: x * MM - (a === 'c' ? w / 2 : a === 'r' ? w : 0), y: Y(y), size: s, font: f, color: c }); };
   const rect = (x, y, w, h, { fill, line = .25, c = K } = {}) => pg.drawRectangle({ x: x * MM, y: Y(y + h), width: w * MM, height: h * MM, ...(fill ? { color: fill } : {}), ...(line ? { borderWidth: line * MM, borderColor: c } : {}) });
@@ -15,10 +14,10 @@ export async function buildCards(L, exam, { src, set = 3 } = {}) {
   const circ = ([x, y, r], t, s, on) => { pg.drawCircle({ x: x * MM, y: Y(y), size: (r - .12) * MM, borderWidth: .24 * MM, borderColor: K, ...(on ? { color: K } : {}) }); if (t && !on) text(t, x, y + s * .125, s, { a: 'c', c: gray(.38) }); };
   const base = (page) => {
     pg = doc.addPage([210 * MM, H * MM]); for (const [x, y] of [[6, 6], [199.4, 6], [199.4, 286.4], [6, 286.4]]) rect(x, y, 4.59, 4.59, { fill: K, line: 0 });
-    codeBits(page).forEach((b, i) => circ(CODE[i], '', 0, b)); if (blok) circ(BLOK_DOT, '', 0, true);
+    codeBits(page).forEach((b, i) => circ(CODE[i], '', 0, b));
   };
   const head = (page, title) => {
-    base(page); text(title, 14, 19.5, 15, { f: B }); text(blok ? 'Blok sınağı' : KINDS[kindOf(exam)].name.split(' (')[0], 14, 25, 9, { c: gray(.3) });
+    base(page); text(title, 14, 19.5, 15, { f: B }); text(KINDS[kindOf(exam)].name.split(' (')[0], 14, 25, 9, { c: gray(.3) });
     rect(COL[0], 29, 145, 11.5, { line: .3 }); text('Ad, soyad', 14, 36, 8.5, { f: B }); line(33, 37.6, 152, 37.6, .2, gray(.45));
     rect(158.9, 13, 39.8, 52, { line: .3 }); text('İş nömrəsi', 178.8, 18, 8.5, { f: B, a: 'c' });
     G.head.no.forEach((c) => { rect(c[0][0] - 2.9, 20, 5.8, 7, { line: .25 }); c.forEach((o, n) => circ(o, String(n), 6)); });
@@ -42,15 +41,16 @@ export async function buildCards(L, exam, { src, set = 3 } = {}) {
     const y = 247.5; rect(COL[0], y - 1, 187.4, 34, { line: .3 }); [`Qələm və ya qara karandaşla yazın. Bir sualda yalnız bir dairə qaralayın.`, ...G.S.filter((s) => s.w.length).map((s) => `${s.name}: ${runs(s.w)} ${s.e ? 'yazı işidir' : 'sualları yazılıdır'}, cavabı «${s.name}» vərəqinə yazın.`), 'Künclərdəki qara kvadratların üstünə yazmayın, kartı bükməyin.'].forEach((t, i) => text(t, 15, y + 5 + i * 5.6, 9));
   };
   const sheet = (h) => {
-    const s = blok ? {} : G.S[h.s]; head(h.page, blok ? h.name : s.name + (h.part ? `, ${h.part[0]}-${[, 'ci', 'ci', 'cü'][h.part[0]] || 'cü'} vərəq` : ''));
+    const s = G.S[h.s]; head(h.page, s.name + (h.part ? `, ${h.part[0]}-${[, 'ci', 'ci', 'cü'][h.part[0]] || 'cü'} vərəq` : ''));
     text(s.e ? 'Yazı işi. Mətni yalnız xəttlərin üstündə yazın.' : 'Yazılı cavablar. Hər cavabı öz çərçivəsində yazın, kənara çıxmayın.', 14, 47.5, 9); text('İş nömrənizi bu vərəqdə də yazın və dairələrini qaralayın.', 14, 53.2, 9, { c: gray(.3) });
     for (const b of h.boxes) { rect(b.x, b.y, b.w, b.h, { line: .3 }); text(`Sual ${b.n}`, b.x + 2.6, b.y + 5.2, 9.5, { f: B }); if (s.id !== 'm') for (let y = b.y + 14; y < b.y + b.h - 2; y += s.e ? 9 : 8) line(b.x + 3, y, b.x + b.w - 3, y, .15); else line(b.x + 3, b.y + b.h - 5, b.x + b.w - 3, b.y + b.h - 5, .15), text('Cavab:', b.x + 3, b.y + b.h - 6.2, 8.5, { f: B }); }
   };
-  if (blok) { const [a] = await doc.embedPdf(src, [0]), g = doc.addPage([a.width, a.height]); g.drawPage(a, { x: 0, y: 0 }); BLOK_SETS[set].forEach((p) => sheet(BLOK_SHEETS.find((h) => h.page === p))); }
-  else { front(); G.sheets.forEach(sheet); }
+  front(); G.sheets.forEach(sheet);
   return doc.save();
 }
-export async function openCards(exam, set) {
-  const L = await load(), blok = kindOf(exam) === 'blok', src = blok && await fetch('cavab-karti.pdf?v=3').then((r) => { if (!r.ok) throw new Error('Kart yüklənmədi, interneti yoxlayın'); return r.arrayBuffer(); }), url = URL.createObjectURL(new Blob([await buildCards(L, exam, { src, set })], { type: 'application/pdf' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `Cavab kartı ${KINDS[kindOf(exam)].short}${blok ? `, ${set} səhifə` : ''}.pdf` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 120000);
+const READY = { blok: 'cavab-karti.pdf?v=5', b11n: 'buraxilis-karti-11.pdf?v=5' };
+export async function openCards(exam) {
+  const k = kindOf(exam); let url = READY[k];
+  if (!url) { url = URL.createObjectURL(new Blob([await buildCards(await load(), exam)], { type: 'application/pdf' })); setTimeout(() => URL.revokeObjectURL(url), 120000); }
+  const a = Object.assign(document.createElement('a'), { href: url, download: `Cavab kartı ${KINDS[k].short}.pdf` }); document.body.append(a); a.click(); a.remove();
 }
