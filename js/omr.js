@@ -1,8 +1,8 @@
 // Cavab kartının şəkildən oxunması. Hər şey cihazın özündə hesablanır.
 import { CORNERS, CORNER, CARD } from './card.js';
 import { mStr, isB, KINDS, kindOf } from './model.js?v=8';
-import { layout, codeBits, HEADS, headsOf } from './bcard.js?v=17';
-import { BLOK } from './kart.js?v=17';
+import { layout, codeBits, HEADS, headsOf } from './bcard.js?v=18';
+import { BLOK } from './kart.js?v=18';
 BLOK.blok = CARD.blok = true;
 
 const GR = ['1', '2', '3', '4'], ALT = ['Rİ', 'RK', 'DT', 'TC'], DIG = '0123456789.';
@@ -280,7 +280,7 @@ function marks(im, map, H, G, sinif) {
 // müəllimin gözlə yoxlaması üçün düzəldilmiş kart şəkli
 export function flatten(im, map, scale = 4) {
   // koordinat hər 16 pikseldən bir hesablanır, arası xətti doldurulur: tam hesabdan qat-qat sürətlidir
-  const w = 210 * scale, h = 297 * scale, d = new Uint8ClampedArray(w * h * 4), Q = 16, gw = Math.ceil(w / Q) + 1, gh = Math.ceil(h / Q) + 1, U = new Float32Array(gw * gh), V = new Float32Array(gw * gh);
+  const w = Math.round(210 * scale), h = Math.round(297 * scale), d = new Uint8ClampedArray(w * h * 4), Q = 16, gw = Math.ceil(w / Q) + 1, gh = Math.ceil(h / Q) + 1, U = new Float32Array(gw * gh), V = new Float32Array(gw * gh);
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const [u, v] = map(i * Q / scale, j * Q / scale); U[j * gw + i] = u; V[j * gw + i] = v; }
   const { g, w: W, h: H } = im;
   for (let y = 0; y < h; y++) {

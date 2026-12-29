@@ -1,10 +1,12 @@
 // Kartların və yazılı vərəqlərin şəkilləri: sıxılıb bazaya yazılır, yoxlayanda oradan götürülür
 import { auth, NetError } from './api.js?v=2';
-import { flatten } from './omr.js?v=17';
+import { flatten } from './omr.js?v=18';
+import { clean, density } from './sharp.js?v=18';
 const blob = (c, t, q) => new Promise((ok) => c.toBlob(ok, t, q));
 const b64 = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(new Error('Şəkil hazırlanmadı')); r.readAsDataURL(b); });
-async function pack(c) { for (const q of [.55, .38, .22]) { let b = await blob(c, 'image/webp', q); if (b?.type !== 'image/webp') b = await blob(c, 'image/jpeg', q + .08); if (b.size < 420000) return { mime: b.type, data: await b64(b) }; } throw new Error('Şəkil çox böyükdür'); }
-export function packPage(im, map, scale) { const f = flatten(im, map, scale), c = document.createElement('canvas'); c.width = f.w; c.height = f.h; c.getContext('2d').putImageData(new ImageData(f.d, f.w, f.h), 0, 0); return pack(c); }
+async function pack(c, qs = [.5, .36, .22]) { for (const q of qs) { let b = await blob(c, 'image/webp', q); if (b?.type !== 'image/webp') b = await blob(c, 'image/jpeg', q + .08); if (b.size < 420000) return { mime: b.type, data: await b64(b) }; } throw new Error('Şəkil çox böyükdür'); }
+// yazılı vərəq kameranın verdiyi qədər iri saxlanılır (ən çoxu 6 piksel/mm), kart 3 piksel/mm
+export function packPage(im, map, page) { const scale = page > 1 ? Math.min(6, Math.max(5, density(map) * 1.15)) : 3, f = clean(flatten(im, map, scale), scale), c = document.createElement('canvas'); c.width = f.w; c.height = f.h; c.getContext('2d').putImageData(new ImageData(f.d, f.w, f.h), 0, 0); return pack(c, page > 1 ? undefined : [.3, .2]); }
 export async function packRaw(im) { // kart kimi oxunmayan şəkil olduğu kimi saxlanılır
   const k = Math.min(1, 1500 / Math.max(im.w, im.h)), s = document.createElement('canvas'), d = new Uint8ClampedArray(im.w * im.h * 4); for (let i = 0; i < im.g.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = im.g[i]; d[i * 4 + 3] = 255; }
   s.width = im.w; s.height = im.h; s.getContext('2d').putImageData(new ImageData(d, im.w, im.h), 0, 0); const c = document.createElement('canvas'); c.width = im.w * k; c.height = im.h * k; c.getContext('2d').drawImage(s, 0, 0, c.width, c.height); return pack(c);

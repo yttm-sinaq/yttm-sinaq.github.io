@@ -1,5 +1,5 @@
 // Blok və 11-ci sinif kartı müəllimin hazır PDF-idir. 9-cu sinfin kartı brauzerin özündə hazırlanır. Kart hamı üçün eynidir: kimin olduğu iş nömrəsindən bilinir.
-import { layout, COL, CW, ROW0, ROWP, rowsIn, rowPos, codeBits, CODE } from './bcard.js?v=17';
+import { layout, COL, CW, ROW0, ROWP, rowsIn, rowPos, codeBits, CODE } from './bcard.js?v=18';
 import { KINDS, kindOf, runs } from './model.js?v=8';
 let lib; const js = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { lib = null; no(new Error('PDF hissəsi yüklənmədi, interneti yoxlayın')); }; document.head.append(s); });
 const load = () => lib ||= (async () => { await Promise.all([js('vendor/pdf-lib.min.js'), js('vendor/fontkit.min.js')]); const f = (n) => fetch(`fonts/${n}.ttf`).then((r) => r.arrayBuffer()); return { P: window.PDFLib, kit: window.fontkit, f: await f('kart'), b: await f('kart-b') }; })();

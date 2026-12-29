@@ -1,6 +1,7 @@
 // Kamera ekranı: kart kadra düşən kimi oxunur, iki dəfə eyni oxunanda qəbul edilir.
-import { toGray, readPage, flatten } from './omr.js?v=17';
-import { esc } from './view.js?v=17';
+import { toGray, readPage, flatten } from './omr.js?v=18';
+import { softness, density, GOOD, OKAY } from './sharp.js?v=18';
+import { esc } from './view.js?v=18';
 let ac;
 export function beep(ok = true) {
   try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = ok ? 1150 : 330; g.gain.setValueAtTime(.18, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + (ok ? .16 : .4)); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + .4); } catch { /* səssiz */ }
@@ -29,7 +30,7 @@ export async function* pagesOf(file) {
   const k = Math.min(1, 3000 / Math.max(b.width, b.height)), im = pixels(b, Math.round(b.width * k), Math.round(b.height * k)); b.close?.(); yield { name: file.name, i: 1, n: 1, im };
 }
 export const WHY = { corners: 'dörd künc nişanı görünmür', blur: 'şəkil aydın deyil', kind: 'bu sınağın kartı deyil və ya səhifə işarəsi görünmür' };
-export const readIm = (im, exam) => { const r = readPage(im, exam); return r.ok ? { ...r, im, image: () => toImage(im, r.map) } : r; };
+export const readIm = (im, exam) => { const r = readPage(im, exam); return r.ok ? { ...r, im, soft: r.page > 1 ? softness(im, r.map) : 0, image: () => toImage(im, r.map) } : r; };
 
 // onCard(oxunuş) → Promise<{html, warn}|null>; pəncərə açıq olanda oxuma gözləyir
 export function openScanner({ title, exam, onCard, onClose }) {
@@ -38,14 +39,16 @@ export function openScanner({ title, exam, onCard, onClose }) {
     <div class="view"><video playsinline muted autoplay></video><canvas></canvas><div class="hint"><span data-h>Kamera açılır…</span></div><div data-f></div></div>
     <div class="foot"><button class="b" data-t hidden>Fənər</button><label class="b">Şəkil seç<input type="file" accept="image/*,.pdf,application/pdf" multiple hidden></label><button class="b" data-c>Bitir</button></div>`;
   document.body.append(el);
-  const $ = (s) => el.querySelector(s), video = $('video'), ov = $('canvas'), hint = $('[data-h]'), cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
-  let stream, alive = true, busy = false, reads = [], miss = 0, lastSig = null, n = 0, timer, lock;
+  const $ = (s) => el.querySelector(s), video = $('video'), ov = $('canvas'), hint = $('[data-h]'), cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }), big = document.createElement('canvas'), bx = big.getContext('2d', { willReadFrequently: true });
+  let stream, alive = true, busy = false, reads = [], miss = 0, lastSig = null, shot = null, photo = 'ImageCapture' in window, slow = 0, n = 0, timer, lock;
   const say = (t) => { if (hint.textContent !== t) hint.textContent = t; };
   const close = () => { if (!alive) return; alive = false; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); lock?.release?.().catch(() => {}); removeEventListener('popstate', close); el.remove(); onClose(); };
   el.querySelectorAll('[data-c]').forEach((b) => { b.onclick = close; }); addEventListener('popstate', close);
+  const flash = (cls, html) => { $('[data-f]').innerHTML = `<div class="flash ${cls}">${html}</div>`; };
   const done = async (r) => {
     busy = true;
-    try { const out = await onCard(r); if (out && alive) { if (!out.same) n++; $('[data-n]').textContent = n + ' səhifə'; $('[data-f]').innerHTML = `<div class="flash ${out.warn ? 'w' : ''}">${out.html}</div>`; beep(!out.warn); } } finally { busy = false; reads = []; }
+    try { const out = await onCard(r); if (out && alive) { if (!out.same) n++; $('[data-n]').textContent = n + ' səhifə'; flash(out.warn ? 'w' : '', out.html + (out.undo ? '<button class="b s d" data-u>Sil</button>' : '')); beep(!out.warn);
+      if (out.undo) $('[data-u]').onclick = async (e) => { e.target.disabled = true; busy = true; try { if (await out.undo()) { if (!out.same && n) n--; $('[data-n]').textContent = n + ' səhifə'; flash('w', '<div><b>Silindi</b><div class="sm">Yenidən çəkmək üçün vərəqi kadrdan çıxarıb təzədən göstərin</div></div>'); } else e.target.disabled = false; } finally { busy = false; } }; } } finally { busy = false; reads = []; shot = null; }
   };
   $('input').onchange = async (e) => {
     const fs = [...e.target.files]; e.target.value = ''; const bad = []; busy = true;
@@ -53,36 +56,58 @@ export function openScanner({ title, exam, onCard, onClose }) {
       say(`Şəkil ${i + 1}/${fs.length} oxunur…`); await new Promise((r) => setTimeout(r, 30));
       try { for await (const p of pagesOf(f)) { const r = readIm(p.im, exam); if (r.ok) await done(r); else bad.push(p.name); busy = true; } } catch { bad.push(f.name); } busy = true;
     }
-    busy = false; if (bad.length) { beep(false); $('[data-f]').innerHTML = `<div class="flash w"><div><b>${bad.length} şəkil oxunmadı</b><div class="sm">${bad.map(esc).join(', ')}. Dörd künc nişanı da görünməlidir.</div></div></div>`; }
+    busy = false; if (bad.length) { beep(false); flash('w', `<div><b>${bad.length} şəkil oxunmadı</b><div class="sm">${bad.map(esc).join(', ')}. Dörd künc nişanı da görünməlidir.</div></div>`); }
     if (!stream) say('Kamera bağlıdır, şəkil seçə bilərsiniz');
   };
   const draw = (c, color) => {
-    ov.width = cv.width; ov.height = cv.height; const x = ov.getContext('2d'); if (!c) return;
-    x.strokeStyle = color; x.lineWidth = cv.width / 130; x.lineJoin = 'round'; x.beginPath(); c.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y))); x.closePath(); x.stroke();
+    const m = big.width > 2560 || big.height > 2560 ? cv : big; ov.width = m.width; ov.height = m.height; const x = ov.getContext('2d'); if (!c) return;
+    x.strokeStyle = color; x.lineWidth = m.width / 130; x.lineJoin = 'round'; x.beginPath(); c.forEach((p, i) => (i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y))); x.closePath(); x.stroke();
+  };
+  // Yazılı vərəq: nömrə oxunan kimi yox, yazı aydın görünəndə götürülür. Bir neçə kadrdan ən aydını seçilir
+  const sheet = async (r, im, k) => {
+    const now = performance.now(), hi = k === 1 ? im : toGray(bx.getImageData(0, 0, big.width, big.height).data, big.width, big.height), map = k === 1 ? r.map : (x, y) => { const [u, v] = r.map(x, y); return [u * k, v * k]; }, soft = softness(hi, map);
+    if (shot?.page !== r.page) shot = { page: r.page, all: 0, by: new Map() };
+    shot.all++; const b = shot.by.get(r.no) || { n: 0, t: now, soft: 99 }; shot.by.set(r.no, b); b.n++; if (soft < b.soft) Object.assign(b, { r, im: hi, map, soft });
+    const w = now - b.t, sure = b.n >= 2 && (r.no || shot.all > 5) || shot.all > 9;
+    if (!sure || b.soft > GOOD && w < 900 || b.soft > OKAY && w < 4500) { draw(r.corners, w > 900 ? '#ffc233' : '#5b8cff'); say(w > 2400 ? 'Yazı hələ bulanıqdır. Telefonu bir az qaldırın, işığı artırın' : w > 900 ? 'Yazı bulanıqdır. Telefonu tərpətməyin' : 'Oxunur, tərpətməyin…'); return; }
+    let best = b; if (photo && (b.soft > GOOD || density(b.map) < 4.2)) best = (await still(b)) || b; if (!alive) return;
+    lastSig = { sig: flat(r).join('|'), no: r.no, page: r.page, soft: best.soft > OKAY }; draw(r.corners, '#37d67a'); const { im: bi, map: bm } = best; await done({ ...best.r, im: bi, map: bm, soft: best.soft, image: () => toImage(bi, bm) });
+  };
+  // video kiçikdirsə, telefonun öz fotosu çəkilir. Alınmasa və ya daha pis çıxsa, video kadrı qalır
+  const still = async (b) => {
+    busy = true; say('Şəkil çəkilir, tərpətməyin…');
+    try {
+      const f = await Promise.race([new ImageCapture(stream.getVideoTracks()[0]).takePhoto(), new Promise((_, no) => setTimeout(() => no(new Error('gec')), 3000))]);
+      for await (const p of pagesOf(new File([f], 'k.jpg', { type: f.type || 'image/jpeg' }))) { const r = readPage(p.im, exam); if (r.ok && r.page === b.r.page && (!r.no || r.no === b.r.no)) { const soft = softness(p.im, r.map); if (soft < b.soft * 1.05 && density(r.map) > density(b.map)) return { r: b.r, im: p.im, map: r.map, soft }; } }
+    } catch { photo = false; } finally { busy = false; }
+    return null;
   };
   const tick = async () => {
     if (!alive) return;
     if (!busy && video.videoWidth) {
       const t0 = performance.now();
-      cv.width = video.videoWidth; cv.height = video.videoHeight; cx.drawImage(video, 0, 0);
-      const im = toGray(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height), r = readPage(im, exam);
-      if (!r.ok) { miss++; draw(r.corners, '#ffc233'); if (miss > 2) { reads = []; if (miss > 4) lastSig = null; say(r.why === 'blur' ? 'Telefonu tərpətməyin, bir az yaxınlaşdırın' : r.why === 'kind' ? 'Bu vərəq bu sınağın deyil. Buraxılış və blok kartları fərqlidir' : 'Vərəqin dörd künc nişanını kadra salın'); } } else {
+      // oxumaq üçün kiçildilmiş, saxlamaq üçün tam ölçülü kadr: ikisi də eyni andandır
+      big.width = video.videoWidth; big.height = video.videoHeight; bx.drawImage(video, 0, 0); const k = Math.max(1, Math.max(big.width, big.height) / 2560); let src = big;
+      if (k > 1) { cv.width = Math.round(big.width / k); cv.height = Math.round(big.height / k); cx.drawImage(big, 0, 0, cv.width, cv.height); src = cv; }
+      const im = toGray((k > 1 ? cx : bx).getImageData(0, 0, src.width, src.height).data, src.width, src.height), r = readPage(im, exam);
+      if (!r.ok) { miss++; draw(r.corners, '#ffc233'); if (miss > 2) { reads = []; shot = null; if (miss > 4) lastSig = null; say(r.why === 'blur' ? 'Telefonu tərpətməyin, bir az yaxınlaşdırın' : r.why === 'kind' ? 'Bu vərəq bu sınağın deyil. Buraxılış və blok kartları fərqlidir' : 'Vərəqin dörd künc nişanını kadra salın'); } } else {
         miss = 0; const sig = flat(r).join('|');
         // eyni kart hələ kadrdadırsa, yenidən yazma
-        if (lastSig && (lastSig.sig === sig || (r.no && r.no === lastSig.no && r.page === lastSig.page))) { draw(r.corners, '#37d67a'); say(r.page > 1 ? 'Vərəq çəkildi. Növbətini qoyun' : 'Oxundu. Növbəti kartı qoyun'); reads = []; } else {
-          draw(r.corners, '#5b8cff'); say('Oxunur, tərpətməyin…'); reads.push({ ...r, sig, im });
+        if (lastSig && (lastSig.sig === sig || (r.no && r.no === lastSig.no && r.page === lastSig.page))) { draw(r.corners, '#37d67a'); say(lastSig.soft ? 'Şəkil bulanıq düşdü. Vərəqi götürüb yenidən göstərin' : r.page > 1 ? 'Vərəq çəkildi. Növbətini qoyun' : 'Oxundu. Növbəti kartı qoyun'); reads = []; } else if (r.page > 1) { reads = []; await sheet(r, im, k); } else {
+          shot = null; draw(r.corners, '#5b8cff'); say('Oxunur, tərpətməyin…'); reads.push({ ...r, sig, im });
           if (reads.length > 6) reads.shift();
           const same = reads.filter((x) => x.sig === sig).length;
           if (same >= 2 || reads.length >= 6) { const v = same >= 2 ? r : vote(reads); lastSig = { sig, no: v.no, page: v.page }; draw(r.corners, '#37d67a'); await done({ ...v, im, map: r.map, image: () => toImage(im, r.map) }); }
         }
       }
-      timer = setTimeout(tick, Math.max(60, 160 - (performance.now() - t0)));
+      const ms = performance.now() - t0; if (k > 1 && ms > 650 && ++slow === 5) stream?.getVideoTracks()[0].applyConstraints({ width: { ideal: 2560 }, height: { ideal: 1440 } }).catch(() => {}); // zəif telefonda kadrı kiçilt
+      timer = setTimeout(tick, Math.max(60, 160 - ms));
     } else timer = setTimeout(tick, 150);
   };
   (async () => {
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('no');
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
       if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
       video.srcObject = stream; await video.play().catch(() => {});
       const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities?.() || {};

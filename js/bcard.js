@@ -1,8 +1,8 @@
 // Kartların və yazılı vərəqlərin həndəsəsi, mm. Blok və 11-ci sinif kartı müəllimin PDF-idir (kart.js), 9-cu sinfin kartını sayt özü çəkir.
 import { specs } from './model.js?v=8';
 import { CARD } from './card.js';
-import { BASE } from './bbase.js?v=17';
-import { BLOK_HEAD, BLOK_BOX, KART11, KART11_HEAD, KART11_BOX } from './kart.js?v=17';
+import { BASE } from './bbase.js?v=18';
+import { BLOK_HEAD, BLOK_BOX, KART11, KART11_HEAD, KART11_BOX } from './kart.js?v=18';
 const NO = CARD.no.map((c) => c.map(([x, y, r], d) => [x, y, r, BASE['d' + d] ?? .1]));
 export const COL = [11.3, 74.6, 137.9], CW = 60.8, ROW0 = 86.4, ROWP = 5.5;
 const ring = (x, y, r, k) => [x, y, r, BASE[k] ?? .1];

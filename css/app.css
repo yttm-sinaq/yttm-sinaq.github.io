@@ -179,3 +179,4 @@ table.res th{line-height:1.25;white-space:normal;vertical-align:bottom}table.res
 .lks{display:grid;gap:10px}.lk{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border:1px solid var(--edge);border-radius:12px}.lk .grow{min-width:170px}.lk .sb2{margin-top:6px}.skd summary{cursor:pointer}.skd .tw{margin-top:10px}.mkp{max-width:1080px;margin:auto}
 /* iş sinfi */
 .wk1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 14px;border:1px solid var(--edge);border-radius:12px;background:var(--card)}.wk1>span{display:grid;flex:1;min-width:200px;line-height:1.35}.wk1 small{color:var(--mut)}.wk1 select{width:auto;max-width:100%}.wk1.on{border-color:var(--btn);box-shadow:inset 4px 0 0 var(--btn)}
+.dc{padding:0 4px!important;width:48px}.lse{border-top:1px solid var(--line);padding:9px 0;margin-top:9px;flex-wrap:nowrap}.flash>.b{flex:none;margin-left:auto}.flash>.big+.b{margin-left:0}

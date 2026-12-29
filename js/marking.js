@@ -1,8 +1,8 @@
 // Yazılı cavabların ekranda yoxlanması. İki sıra var: bir şagirdin bütün yazılıları, sonra növbəti şagird; ya da bir sual, bütün şagirdlərdə
 import { specs, isB, getKey, wLab, no5, sub } from './model.js?v=8';
-import { boxOf } from './bcard.js?v=17';
-import { esc } from './view.js?v=17';
-import { empty } from './ui.js?v=17';
+import { boxOf } from './bcard.js?v=18';
+import { esc } from './view.js?v=18';
+import { empty } from './ui.js?v=18';
 const st = { exam: null, s: 0, q: 0, no: null, full: false, names: false, g: '', by: 'w' };
 export function markTab(el, { exam, results, pages, who, auth, run, toast, addImage, parts }) {
   if (st.exam !== exam.id) Object.assign(st, { exam: exam.id, s: 0, q: 0, no: null, full: false, g: '' });
