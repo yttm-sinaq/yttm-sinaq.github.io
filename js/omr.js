@@ -1,8 +1,8 @@
 // Cavab kartının şəkildən oxunması. Hər şey cihazın özündə hesablanır.
 import { CORNERS, CORNER, CARD } from './card.js';
-import { mStr, isB, KINDS, kindOf } from './model.js?v=8';
-import { layout, codeBits, HEADS, headsOf } from './bcard.js?v=18';
-import { BLOK } from './kart.js?v=18';
+import { mStr, isB, KINDS, kindOf } from './model.js?v=9';
+import { layout, codeBits, HEADS, headsOf } from './bcard.js?v=19';
+import { BLOK } from './kart.js?v=19';
 BLOK.blok = CARD.blok = true;
 
 const GR = ['1', '2', '3', '4'], ALT = ['Rİ', 'RK', 'DT', 'TC'], DIG = '0123456789.';
@@ -122,7 +122,7 @@ const blocksOf = (G) => {
       let l = []; for (const q of s.c) { const p = l[l.length - 1]; if (p && (l.length > 3 || q[0][0] !== p[0][0] || q[0][1] - p[0][1] > 12)) { add(l.flat()); l = []; } l.push(q); } add(l.flat());
     }
     for (const g of s.k) { add(g.flatMap((c) => c.slice(0, 5))); add(g.flatMap((c) => c.slice(6))); }
-    add(s.m.flat()); add(s.w.flat()); add((s.t || []).flat());
+    add(s.m.flat()); add(s.w.flat()); for (let i = 0; i < (s.t || []).length; i += 4) add(s.t.slice(i, i + 4).flat());
   }
   return o;
 };
@@ -158,6 +158,9 @@ function align(im, H, BL) {
   return { map: (x, y) => H(x + fx(x, y), y + fy(x, y)), q };
 }
 
+// Dörd küncün hər birində doğrudan qara kvadrat var? Künc əvəzinə başqa ləkə tutulsa, vərəq sürüşür və iş nömrəsi səhv oxunar
+const IN = [[0, 0], [1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]], OUT = [[3.5, 0], [-3.5, 0], [0, 3.5], [0, -3.5], [3.2, 3.2], [-3.2, 3.2], [3.2, -3.2], [-3.2, -3.2]];
+const real = (im, H) => CORNERS.every(([x, y]) => { const v = (l) => l.map(([a, b]) => px(im, ...H(x + a, y + b))).sort((a, b) => a - b), i = v(IN), o = v(OUT); return i[3] < .8 * o[2]; });
 // künc kvadratlarının mümkün yerləşmələri: dörd dönmə ilə
 function* poses(im) {
   const sq = squares(im); if (sq.length < 4) return;
@@ -165,7 +168,7 @@ function* poses(im) {
     const c = [0, 1, 2, 3].map((i) => q[(i + rot) % 4]);
     const wd = Math.hypot(c[0].x - c[1].x, c[0].y - c[1].y), ht = Math.hypot(c[1].x - c[2].x, c[1].y - c[2].y);
     if (ht < wd * 1.02) continue;
-    const H = homography(CORNERS, c); if (H) yield { H, c };
+    const H = homography(CORNERS, c); if (H && real(im, H)) yield { H, c };
   }
 }
 function bestPose(im, P, probe) {
@@ -180,6 +183,7 @@ function bestPose(im, P, probe) {
    {ok:true, page:1, no, grp, variant, sinif, answers, flags, corners, map} */
 const fitAt = (im, H, B) => { const p = B.b.slice(0, 12).map((b) => local(H, b)); let m = -9; for (let dx = -.9; dx <= .91; dx += .3) for (let dy = -.9; dy <= .91; dy += .3) m = Math.max(m, fitScore(im, p, dx, dy)); return m; };
 // iki blok kartı var: müəllimin yenisi və köhnəsi. Yalnız 23–30-cu sualların yeri fərqlidir, hansı uyğundursa, o oxunur
+const asFront = (k) => layout({ settings: { kind: k } }).front, OTHER = { get b11n() { return asFront('b11y'); }, get b11y() { return asFront('b11n'); } };
 const LOW = new Map([BLOK, CARD].map((G) => [G, blocks(G).filter((b) => b.y > 145)]));
 export function readCard(im, P = [...poses(im)]) {
   const best = bestPose(im, P, BLOCKS.filter((b, i) => b.y < 145 && i % 2 === 0));
@@ -205,6 +209,8 @@ function readAs(im, exam, P) {
   const G = layout(exam), h = readHead(im, P, headsOf(kindOf(exam))); if (h.why) return h; if (h.unsure) return { ok: false, why: 'blur', corners: h.best.c };
   const { page, best } = h; if (!page || h.blok || page > G.sheets.length + 1) return { ok: false, why: 'kind', corners: best.c };
   if (page > 1) return sheetNo(h);
+  // 10–11-ci sinfin köhnə və yeni kartının işarəsi eynidir: cavab dairələrinin yerinə görə ayrılır
+  const o = OTHER[kindOf(exam)]; if (o) { const f = (g) => { const l = blocks(g).filter((b) => b.y > 80 && b.y < 195); return l.reduce((s, b) => s + fitAt(im, best.H, b), 0) / l.length; }; if (f(o) > f(G.front) * 1.15) return { ok: false, why: 'kind', corners: best.c }; }
   const { map, q } = align(im, best.H, blocks(G.front)); if (q < .1) return { ok: false, why: 'blur', corners: best.c };
   return { ...marks(im, map, best.H, G.front, KINDS[kindOf(exam)].sinif), page: 1, map, corners: best.c, q };
 }
@@ -217,7 +223,7 @@ function readHead(im, P, heads) {
   if (m / 2 < .1) return { ok: false, why: 'blur', corners: best.c };
   const near = (x, y) => best.H(x + sx, y + sy), R = reader(im, near, best.H), fl = h.code.map(R.fill), bits = fl.map((v) => (v > .5 ? 1 : 0)), p = bits[0] * 4 + bits[1] * 2 + bits[2], dot = h.dot ? R.fill(h.dot) : 0;
   // işarə dairəsi nə boş, nə doludursa, səhifəni təxmin etmə
-  const page = h.pages ? (dot > .5 && h.pages[bits.join('')]) || 0 : codeBits(p)[3] === bits[3] ? p : 0;
+  const page = h.pages ? ((!h.dot || dot > .5) && h.pages[bits.join('')]) || 0 : codeBits(p)[3] === bits[3] ? p : 0;
   return { best, R, h, m: m / 2, page, blok: dot > .5, unsure: page > 0 && fl.some((v) => v > .32 && v < .68) };
 }
 function sheetNo({ best, R, h, page }) { const f = [], d = h.no.map((c, q) => R.pick(c, { p: 'no', q }, f)); return { ok: true, page, no: d.every((x) => x >= 0) ? +d.join('') || null : null, corners: best.c, map: best.H, flags: f }; }
@@ -271,7 +277,7 @@ function marks(im, map, H, G, sinif) {
     c: s.c.map((l, q) => { const i = pick(l, { p: 'c', s: S, q }); return i === -1 ? '-' : i === -2 ? '*' : 'ABCDE'[i]; }).join(''),
     k: s.k.map((g, q) => g.map((l) => { const i = pick(l, { p: 'k', s: S, q }); return i === -1 ? ' ' : i === -2 ? '*' : DIG[i]; }).join('').trim().replace(/ +/g, () => { flags.push({ p: 'k', s: S, q, t: 'boşluq' }); return ''; })),
     ...(old ? { m: mStr(s.m.map((l) => pickMany(l, { p: 'm', s: S, q: 0 }))) } : {}),
-    ...(s.t?.length ? { t: s.t.map((l) => { const i = pick(l, { p: 't', s: S, q: 0 }); return i === -1 ? '-' : i === -2 ? '*' : 'AB'[i]; }).join('') } : {}),
+    ...(s.t?.length ? { t: s.t.map((l, q) => { const i = pick(l, { p: 't', s: S, q }); return i === -1 ? '-' : i === -2 ? '*' : 'AB'[i]; }).join('') } : {}),
     w: old ? s.w.map((l, q) => { const i = pick(l, { p: 'w', s: S, q }); return i < 0 ? null : i; }) : Array(G.wn[S]).fill(null),
   }));
   return { ok: true, no, grp, variant: v < 0 ? null : 'AB'[v], sinif: G.sinif ? (si < 0 ? null : [10, 11][si]) : sinif, answers, flags };

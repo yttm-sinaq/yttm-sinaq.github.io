@@ -1,8 +1,8 @@
 // Panelin ortaq hissələri: lövhə, avatar, tarix lövhəciyi, iş nömrəsi xanaları, balların paylanması, açıq/tünd fon
 import { store } from './api.js?v=2';
 import { calm } from './fx.js?v=12';
-import { esc } from './view.js?v=18';
-import { no5 } from './model.js?v=8';
+import { esc } from './view.js?v=19';
+import { no5 } from './model.js?v=9';
 
 /* ---------- açıq və tünd fon ---------- */
 const sys = matchMedia('(prefers-color-scheme: dark)');
@@ -51,4 +51,18 @@ export const skel = `<div class="rows sk" role="status" aria-label="Yüklənir">
 export function histo(vals, max = 400) {
   const N = max / 50, b = Array(N).fill(0); vals.forEach((v) => { b[Math.max(0, Math.min(N - 1, Math.floor(v / 50)))]++; }); const u = Math.ceil(Math.max(...b) / 8);
   return `<figure class="hs"><figcaption><b>Balların paylanması</b><span class="sm mut">${u === 1 ? 'Hər dairə bir şagirddir' : `Hər dairə ${u} şagirdə qədərdir`}</span></figcaption><div class="hb" style="grid-template-columns:repeat(${N},1fr)">${b.map((n, i) => { const t = `${i * 50}–${(i + 1) * 50} bal: ${n} şagird`; return `<div class="hc" tabindex="0" role="img" aria-label="${t}" data-tip="${t}"><div>${'<i></i>'.repeat(Math.ceil(n / u))}</div><span>${i * 50}</span></div>`; }).join('')}<em>${max}</em></div></figure>`;
+}
+// Şəkli böyüdür: toxunduqca yaxınlaşır, barmaqla sürüşdürülür. bar: altda göstərilən düymələr (yoxlayanda bal)
+export function zoom(src, { x = .5, y = .5, bar = '', on } = {}) {
+  const d = document.createElement('dialog'); d.className = 'zm'; d.setAttribute('aria-label', 'Böyüdülmüş şəkil');
+  d.innerHTML = `<div class="zt"><button class="b s" data-z="-1" aria-label="Kiçilt">−</button><button class="b s" data-z="1" aria-label="Böyüt">+</button><button class="x" data-x aria-label="Bağla">×</button></div><div class="zv"><img alt="Şagirdin cavabı" draggable="false"></div>${bar ? `<div class="zb">${bar}</div>` : ''}`;
+  document.body.append(d); const v = d.querySelector('.zv'), im = d.querySelector('img'), L = [1, 1.6, 2.4, 3.6]; let k = innerWidth < 900 ? 2 : 1;
+  const set = (n, fx, fy) => { k = Math.max(0, Math.min(L.length - 1, n)); im.style.width = Math.round(Math.min(v.clientWidth, 1500) * L[k]) + 'px'; v.scrollLeft = im.offsetLeft + im.offsetWidth * fx - v.clientWidth / 2; v.scrollTop = im.offsetTop + im.offsetHeight * fy - v.clientHeight / 2; };
+  const mid = () => [(v.scrollLeft + v.clientWidth / 2 - im.offsetLeft) / im.offsetWidth, (v.scrollTop + v.clientHeight / 2 - im.offsetTop) / im.offsetHeight];
+  im.onload = () => set(k, x, y); im.src = src; let drag = null, moved = false;
+  v.onpointerdown = (e) => { moved = false; if (e.pointerType === 'mouse') { drag = [e.clientX, e.clientY, v.scrollLeft, v.scrollTop]; } };
+  v.onpointermove = (e) => { if (!drag) return; const a = e.clientX - drag[0], b = e.clientY - drag[1]; if (Math.abs(a) + Math.abs(b) > 5) moved = true; v.scrollLeft = drag[2] - a; v.scrollTop = drag[3] - b; }; v.onpointerup = v.onpointerleave = () => { drag = null; };
+  d.onclick = (e) => { const b = e.target.closest('button'); if (b?.dataset.z) { set(k + +b.dataset.z, ...mid()); return; } if (b && 'x' in b.dataset) { d.close(); return; } if (b) { if (on?.(b)) d.close(); return; }
+    if (e.target === im) { if (moved) return; const r = im.getBoundingClientRect(); set(k === L.length - 1 ? 0 : k + 1, (e.clientX - r.x) / r.width, (e.clientY - r.y) / r.height); } };
+  d.onclose = () => d.remove(); d.showModal();
 }

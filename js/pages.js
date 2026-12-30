@@ -1,7 +1,7 @@
 // Kartların və yazılı vərəqlərin şəkilləri: sıxılıb bazaya yazılır, yoxlayanda oradan götürülür
 import { auth, NetError } from './api.js?v=2';
-import { flatten } from './omr.js?v=18';
-import { clean, density } from './sharp.js?v=18';
+import { flatten } from './omr.js?v=19';
+import { clean, density } from './sharp.js?v=19';
 const blob = (c, t, q) => new Promise((ok) => c.toBlob(ok, t, q));
 const b64 = (b) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(new Error('Şəkil hazırlanmadı')); r.readAsDataURL(b); });
 async function pack(c, qs = [.5, .36, .22]) { for (const q of qs) { let b = await blob(c, 'image/webp', q); if (b?.type !== 'image/webp') b = await blob(c, 'image/jpeg', q + .08); if (b.size < 420000) return { mime: b.type, data: await b64(b) }; } throw new Error('Şəkil çox böyükdür'); }

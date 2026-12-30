@@ -1,7 +1,7 @@
 // Kamera ekranı: kart kadra düşən kimi oxunur, iki dəfə eyni oxunanda qəbul edilir.
-import { toGray, readPage, flatten } from './omr.js?v=18';
-import { softness, density, GOOD, OKAY } from './sharp.js?v=18';
-import { esc } from './view.js?v=18';
+import { toGray, readPage, flatten } from './omr.js?v=19';
+import { softness, density, GOOD, OKAY } from './sharp.js?v=19';
+import { esc } from './view.js?v=19';
 let ac;
 export function beep(ok = true) {
   try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = ok ? 1150 : 330; g.gain.setValueAtTime(.18, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + (ok ? .16 : .4)); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + .4); } catch { /* səssiz */ }

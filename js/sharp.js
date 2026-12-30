@@ -1,5 +1,5 @@
 // Vərəqin şəklinin aydınlığı və oxunaqlı edilməsi (Node-da da işləyir)
-import { CORNERS, CORNER } from './card.js?v=18';
+import { CORNERS, CORNER } from './card.js?v=19';
 export const GOOD = .5, OKAY = .75; // mm: künc kvadratının kənarı bu qədər yayılıbsa, yazı rahat / birtəhər oxunur
 const at = ({ g, w, h }, x, y) => { if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) return -1; const i = x | 0, j = y | 0, a = x - i, b = y - j, p = j * w + i; return (g[p] * (1 - a) + g[p + 1] * a) * (1 - b) + (g[p + w] * (1 - a) + g[p + w + 1] * a) * b; };
 const mid = (v) => v.sort((a, b) => a - b)[v.length >> 1];

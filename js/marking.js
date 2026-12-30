@@ -1,8 +1,8 @@
 // Yazılı cavabların ekranda yoxlanması. İki sıra var: bir şagirdin bütün yazılıları, sonra növbəti şagird; ya da bir sual, bütün şagirdlərdə
-import { specs, isB, getKey, wLab, no5, sub } from './model.js?v=8';
-import { boxOf } from './bcard.js?v=18';
-import { esc } from './view.js?v=18';
-import { empty } from './ui.js?v=18';
+import { specs, isB, getKey, wLab, no5, sub } from './model.js?v=9';
+import { boxOf } from './bcard.js?v=19';
+import { esc } from './view.js?v=19';
+import { empty, zoom } from './ui.js?v=19';
 const st = { exam: null, s: 0, q: 0, no: null, full: false, names: false, g: '', by: 'w' };
 export function markTab(el, { exam, results, pages, who, auth, run, toast, addImage, parts }) {
   if (st.exam !== exam.id) Object.assign(st, { exam: exam.id, s: 0, q: 0, no: null, full: false, g: '' });
@@ -55,14 +55,15 @@ export function markTab(el, { exam, results, pages, who, auth, run, toast, addIm
       <div class="chs" role="group" aria-label="Sual">${X.w.map((nn, q) => `<button data-mq="${q}" aria-pressed="${q === st.q}" class="${(W() ? need(cur, st.s, q) : left(st.s, q)) ? '' : 'ok'}"><b>${nn}</b><small>${W() ? one(st.s, q) : star(st.s, q) ? '★' : left(st.s, q) || '✓'}</small></button>`).join('')}</div></div>
     <div class="box mk mk2"><div class="row sp"><div><h2>${X.e ? 'Yazı işi' : 'Sual'} ${X.w[st.q]}</h2><p class="mut num">İş ${i + 1} / ${all.length}${parts ? '' : `, nömrə ${no5(cur.work_no)}`}${st.names && !parts ? ', ' + esc(who(cur.work_no)?.full_name || 'siyahıda yoxdur') : ''}</p></div><div class="row">${parts ? '' : `<button class="b s" data-mn>${st.names ? 'Adı gizlət' : 'Adı göstər'}</button>`}${h === 'box' ? `<button class="b s" data-mf>${st.full ? 'Yalnız cavab' : 'Bütün vərəq'}</button>` : ''}</div></div>
       ${key && key !== '*' ? `<p class="note ok"><b>Düzgün cavab:</b> ${esc(key)}</p>` : ''}
-      <div class="mb"><div class="mi">${h ? `<div class="cw"><canvas class="crop ld" width="900" height="${box() && !st.full ? Math.round(900 * box().box.h / box().box.w) : 1270}" role="img" aria-label="Şagirdin yazılı cavabı"></canvas></div>${raws.length > 1 && h === 'raw' ? `<div class="row">${raws.map((p, j) => `<button class="b s" data-mr="${p}">Şəkil ${j + 1}</button>`).join('')}</div>` : ''}` : `<div class="empty"><p>Bu ${parts ? 'işin' : 'şagirdin'} yazılı vərəqinin şəkli yoxdur.${parts ? ' Növbətiyə keçin.' : ' Vərəqə baxıb balı burada verə və ya şəklini əlavə edə bilərsiniz.'}</p>${parts ? '' : '<div><label class="b">Şəkil əlavə et<input type="file" accept="image/*" hidden data-mi></label></div>'}</div>`}</div>
+      <div class="mb"><div class="mi">${h ? `<div class="cw"><canvas class="crop ld" width="900" height="${box() && !st.full ? Math.round(900 * box().box.h / box().box.w) : 1270}" role="img" aria-label="Şagirdin yazılı cavabı"></canvas></div><p class="sm mut zh">Böyütmək üçün şəkilə vurun</p>${raws.length > 1 && h === 'raw' ? `<div class="row">${raws.map((p, j) => `<button class="b s" data-mr="${p}">Şəkil ${j + 1}</button>`).join('')}</div>` : ''}` : `<div class="empty"><p>Bu ${parts ? 'işin' : 'şagirdin'} yazılı vərəqinin şəkli yoxdur.${parts ? ' Növbətiyə keçin.' : ' Vərəqə baxıb balı burada verə və ya şəklini əlavə edə bilərsiniz.'}</p>${parts ? '' : '<div><label class="b">Şəkil əlavə et<input type="file" accept="image/*" hidden data-mi></label></div>'}</div>`}</div>
       ${key === '*' ? '<p class="note ok">★ Bu sual səhvdir, hamıya tam bal verilir.</p>' : `<div class="gv ${X.e ? 'e' : ''}" role="group" aria-label="Bal">${wLab(X).map((L, k) => `<button data-gv="${k}" class="${v === k ? 'on' : ''}" aria-pressed="${v === k}">${L}</button>`).join('')}</div>`}</div>
       <div class="row sp"><button class="b" data-mp ${at() ? '' : 'disabled'}>Əvvəlki</button><span class="sm mut kbh">${X.e ? 'Klaviatura: 0–5 bal, ← →' : 'Klaviatura: 1–5 düymələri, ← →'}</span><button class="b" data-mx ${at() < size() - 1 ? '' : 'disabled'}>Növbəti</button></div></div>
       ${noimg ? `<p class="sm mut">${noimg} ${parts ? 'işin' : 'şagirdin'} bu vərəqi hələ yüklənməyib.</p>` : ''}`;
     show(); if (draw.n++) el.querySelector('.mk2').scrollIntoView({ block: 'nearest' });
   }
   draw.n = 0; if (W() && !st.no) { cur = all.find((r) => flat.some(([s, q]) => need(r, s, q) && has(r, s, q))) || all[0]; [st.s, st.q] = firstOf(cur); }
-  const click = (e) => { const t = e.target.closest('button'); if (!t || !el.contains(t)) return; const d = t.dataset, first = () => { cur = all.find((r) => mark(r) == null && has(r)) || all[0]; st.no = cur.work_no; draw(); };
+  const click = (e) => { const cv = e.target.closest('.crop'); if (cv && !cv.classList.contains('ld')) { const b = cv.getBoundingClientRect(), g = el.querySelector('.gv'); zoom(cv.toDataURL('image/jpeg', .92), { x: (e.clientX - b.x) / b.width, y: (e.clientY - b.y) / b.height, bar: g?.outerHTML, on: (z) => { if (z.dataset.gv) { give(+z.dataset.gv); return true; } } }); return; }
+    const t = e.target.closest('button'); if (!t || !el.contains(t)) return; const d = t.dataset, first = () => { cur = all.find((r) => mark(r) == null && has(r)) || all[0]; st.no = cur.work_no; draw(); };
     if (d.gv) give(+d.gv); else if (d.mg) toGroup(d.mg); else if (d.mb) { st.by = d.mb; if (W()) open(cur, need(cur, st.s, st.q) ? [st.s, st.q] : firstOf(cur)); else first(); } else if (d.ms) { st.s = +d.ms; st.q = Math.max(0, S[st.s].w.findIndex((_, q) => (W() ? need(cur, st.s, q) : left(st.s, q)))); W() ? draw() : first(); } else if (d.mq) { st.q = +d.mq; W() ? draw() : first(); }
     else if ('mn' in d) { st.names = !st.names; draw(); } else if ('mf' in d) { st.full = !st.full; draw(); } else if (d.mr) { st.raw = +d.mr; show(); } else if ('mp' in d) move(-1); else if ('mx' in d) move(1); };
   const change = async (e) => { if ('mw' in e.target.dataset) { const r = all.find((x) => x.work_no === +e.target.value); open(r, firstOf(r)); e.target.blur(); return; } if ('mi' in e.target.dataset && e.target.files[0]) { await addImage(cur.work_no, e.target.files[0]); if (!dead) draw(); } };

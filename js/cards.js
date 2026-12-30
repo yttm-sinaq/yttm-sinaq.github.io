@@ -1,6 +1,6 @@
 // Blok və 11-ci sinif kartı müəllimin hazır PDF-idir. 9-cu sinfin kartı brauzerin özündə hazırlanır. Kart hamı üçün eynidir: kimin olduğu iş nömrəsindən bilinir.
-import { layout, COL, CW, ROW0, ROWP, rowsIn, rowPos, codeBits, CODE } from './bcard.js?v=18';
-import { KINDS, kindOf, runs } from './model.js?v=8';
+import { layout, COL, CW, ROW0, ROWP, rowsIn, rowPos, codeBits, CODE } from './bcard.js?v=19';
+import { KINDS, kindOf, runs } from './model.js?v=9';
 let lib; const js = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { lib = null; no(new Error('PDF hissəsi yüklənmədi, interneti yoxlayın')); }; document.head.append(s); });
 const load = () => lib ||= (async () => { await Promise.all([js('vendor/pdf-lib.min.js'), js('vendor/fontkit.min.js')]); const f = (n) => fetch(`fonts/${n}.ttf`).then((r) => r.arrayBuffer()); return { P: window.PDFLib, kit: window.fontkit, f: await f('kart'), b: await f('kart-b') }; })();
 const MM = 72 / 25.4;
@@ -30,14 +30,14 @@ export async function buildCards(L, exam) {
     G.S.forEach((s, i) => {
       rect(COL[i], 69, CW, 98, { line: .3 }); rect(COL[i], 69, CW, 7, { fill: gray(.9), line: .3 }); text(s.name, COL[i] + CW / 2, 73.9, 10, { f: B, a: 'c' });
       for (let q = 1; q <= s.n; q++) { const p = rowPos(i, s.n, q), c = s.c.indexOf(q); text(String(q), p.x - 3.1, p.y + 1, 7.5, { f: B, a: 'r', c: c < 0 ? gray(.5) : K });
-        if (c >= 0) G.front.subjects[i].c[c].forEach((o, j) => circ(o, 'ABCDE'[j], 6.5)); else text(s.k.includes(q) || q === s.t ? 'aşağıda' : 'yazılı vərəqdə', p.x - 1.4, p.y + 1, 7, { c: gray(.45) }); }
+        if (c >= 0) G.front.subjects[i].c[c].forEach((o, j) => circ(o, 'ABCDE'[j], 6.5)); else text(s.k.includes(q) || s.t.includes(q) ? 'aşağıda' : 'yazılı vərəqdə', p.x - 1.4, p.y + 1, 7, { c: gray(.45) }); }
       line(COL[i] + 30.4, ROW0 - 4, COL[i] + 30.4, ROW0 + (rowsIn(s.n) - 1) * ROWP + 3, .15, gray(.8));
     });
     const any = G.S.some((s) => s.k.length); if (any) { rect(COL[0], 170, 187.4, 60.5, { line: .3 }); }
     G.S.forEach((s, i) => { const g = G.front.subjects[i].k; if (!g.length) return; const x0 = g[0][0][0][0] - 2.1; text(s.set ? `${s.name}: seçdiyiniz rəqəmlər` : `${s.name}: cavabı rəqəmlə yazıb qaralayın («.» kəsrdir)`, x0, 174.6, 8, { f: B });
       if (i && G.S.slice(0, i).some((z) => z.k.length)) line(x0 - 1.4, 171, x0 - 1.4, 229.5, .25, gray(.5));
       g.forEach((c, k) => { text(String(s.k[k]), c[0][0][0] - 2.1, 179.4, 8.5, { f: B }); c.forEach((col) => { rect(col[0][0] - 2.1, 181, 4.2, 6.6, { line: .22 }); col.forEach((o, d) => circ(o, d < 10 ? String(d) : '.', 5.4)); }); }); });
-    G.S.forEach((s, i) => { if (!s.t) return; rect(COL[0], 232.5, 187.4, 10, { line: .3 }); text(`${s.name}, ${s.t}-ci sual`, 14, 236.7, 8, { f: B }); text('Hər fikir üçün A və ya B', 14, 240.4, 7.5, { c: gray(.3) }); G.front.subjects[i].t.forEach((r, k) => { text(`${s.t}.${k + 1}`, r[0][0] - 3.2, 238.6, 8, { f: B, a: 'r' }); r.forEach((o, j) => circ(o, 'AB'[j], 6.5)); }); });
+    G.S.forEach((s, i) => { if (!s.t.length) return; rect(COL[0], 232.5, 187.4, 10, { line: .3 }); text(`${s.name}, ${s.t[0]}-ci sual`, 14, 236.7, 8, { f: B }); text('Hər fikir üçün A və ya B', 14, 240.4, 7.5, { c: gray(.3) }); G.front.subjects[i].t.forEach((r, k) => { text(`${s.t[0]}.${k + 1}`, r[0][0] - 3.2, 238.6, 8, { f: B, a: 'r' }); r.forEach((o, j) => circ(o, 'AB'[j], 6.5)); }); });
     const y = 247.5; rect(COL[0], y - 1, 187.4, 34, { line: .3 }); [`Qələm və ya qara karandaşla yazın. Bir sualda yalnız bir dairə qaralayın.`, ...G.S.filter((s) => s.w.length).map((s) => `${s.name}: ${runs(s.w)} ${s.e ? 'yazı işidir' : 'sualları yazılıdır'}, cavabı «${s.name}» vərəqinə yazın.`), 'Künclərdəki qara kvadratların üstünə yazmayın, kartı bükməyin.'].forEach((t, i) => text(t, 15, y + 5 + i * 5.6, 9));
   };
   const sheet = (h) => {
@@ -48,9 +48,11 @@ export async function buildCards(L, exam) {
   front(); G.sheets.forEach(sheet);
   return doc.save();
 }
-const READY = { blok: 'cavab-karti.pdf?v=5', b11n: 'buraxilis-karti-11.pdf?v=5' };
+const READY = { blok: 'cavab-karti.pdf?v=6', b11y: 'buraxilis-karti-10-11.pdf?v=1', b11n: 'buraxilis-karti-11.pdf?v=5' };
+const save = (url, name) => { const a = Object.assign(document.createElement('a'), { href: url, download: name }); document.body.append(a); a.click(); a.remove(); };
+export const openCovers = () => save('test-kitabcasi.pdf?v=1', 'Test kitabçası, üz qabığı.pdf');
 export async function openCards(exam) {
   const k = kindOf(exam); let url = READY[k];
   if (!url) { url = URL.createObjectURL(new Blob([await buildCards(await load(), exam)], { type: 'application/pdf' })); setTimeout(() => URL.revokeObjectURL(url), 120000); }
-  const a = Object.assign(document.createElement('a'), { href: url, download: `Cavab kartı ${KINDS[k].short}.pdf` }); document.body.append(a); a.click(); a.remove();
+  save(url, `Cavab kartı ${KINDS[k].short}.pdf`);
 }

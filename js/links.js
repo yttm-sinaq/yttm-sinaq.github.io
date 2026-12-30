@@ -1,8 +1,8 @@
 // Yazılıların linklə yoxlanması: fənn müəllimi qeydiyyatdan keçmir, linki açıb cavablara bal verir
 import { rpc } from './api.js?v=2';
-import { specs, isB, SUBS, dateAz } from './model.js?v=8';
-import { esc } from './view.js?v=18';
-import { markTab } from './marking.js?v=18';
+import { specs, isB, SUBS, dateAz } from './model.js?v=9';
+import { esc } from './view.js?v=19';
+import { markTab } from './marking.js?v=19';
 // sınağın yazılı fənləri. Blokda eyni fənn bir neçə qrupda ola bilər, hamısı bir linkə düşür
 export function written(exam) {
   const o = new Map(); for (const g of isB(exam) ? ['B'] : SUBS.map((s) => s.id)) specs(exam, g).forEach((S, s) => { if (!S.w.length) return; const k = S.name; if (!o.has(k)) o.set(k, []); o.get(k).push({ g, s, id: S.id, m: S.e ? 10 : 4 }); });

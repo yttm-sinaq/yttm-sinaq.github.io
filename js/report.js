@@ -1,6 +1,6 @@
 // Nəticə vərəqi: DİM-in nəticə səhifəsi kimi cədvəl. Ekranda da, çapda da eyni görünür. Düz cavab yaşıl, səhv qırmızı.
-import { score, fmt, fmt2, no5, dateAz, sub, mRows, isB, wLab, wVal } from './model.js?v=8';
-import { esc } from './view.js?v=18';
+import { score, fmt, fmt2, no5, dateAz, sub, mRows, isB, wLab, wVal } from './model.js?v=9';
+import { esc } from './view.js?v=19';
 const LAB = { c: 'qapalı testlər', k: 'açıq testlər', m: 'uyğunluq', t: 'doğru/yanlış', w: 'yazı işləri' }, R = { right: '+', wrong: '–', blank: '', half: '½', nokey: '?' }, CL = { right: 'g', wrong: 'r', half: 'h', blank: '', nokey: '' };
 const gcd = (a, b) => (b ? gcd(b, a % b) : a), frac = (d) => { const g = gcd(100, d); return `${100 / g}/${d / g}`; };
 const rows3 = (m) => mRows(m).map((v, i) => (v ? `${i + 1}${v}` : '')).filter(Boolean).join('<br>');
@@ -10,13 +10,13 @@ function cols(s, a) {
   S.c.forEach((n, q) => { const g = a.c?.[q] || '-', k = s.key.c[q]; o.push(['c', n, k === '-' ? '' : k === '*' ? st : k, g === '-' ? '' : g === '*' ? '2' : g, R[s.c[q]], CL[s.c[q]], 1]); });
   S.k.forEach((n, q) => o.push(['k', n, s.key.k[q] === '*' ? st : esc(s.key.k[q]).replace(/\//g, '<wbr>/'), esc(a.k?.[q] || ''), R[s.k[q]], CL[s.k[q]], 1.9]));
   if (S.m) o.push(['m', S.m, s.key.m === '***' ? st : rows3(s.key.m), rows3(a.m), R[s.m], CL[s.m], 1.9]);
-  if (S.t) o.push(['t', S.t, s.key.t.replace(/-/g, '').replace(/\*/g, '★'), (a.t || '').replace(/-/g, '·'), R[s.t], CL[s.t], 2.1]);
+  S.t.forEach((n, j) => { const z = (t) => (t || '').slice(j * 4, j * 4 + 4); o.push(['t', n, z(s.key.t).replace(/-/g, '').replace(/\*/g, '★'), z(a.t).replace(/-/g, '·'), R[s.t[j]], CL[s.t[j]], 2.1]); });
   S.w.forEach((n, q) => { const v = a.w?.[q], star = s.key.w[q] === '*', x = star ? 1 : v == null ? null : wVal(S, v) / (S.e ? 5 : 1), t = star ? '★' : v == null ? '' : wLab(S)[v]; o.push(['w', n, '', t, t, x == null ? '' : x > .99 ? 'g' : x > 0 ? 'h' : 'r', 1.15]); });
   return o.sort((x, y) => x[1] - y[1]);
 }
 function table(s, a, blok) {
   const S = s.S, C = cols(s, a), sum = C.reduce((n, c) => n + c[6], 0), sp = []; for (const c of C) { const l = sp[sp.length - 1]; if (l && l[0] === c[0]) l[1]++; else sp.push([c[0], 1]); }
-  const open = S.k.length + (S.m ? 1 : 0) + (S.t ? 1 : 0), all = [...s.k, ...(S.m ? [s.m] : []), ...(S.t ? [s.t] : [])], cnt = (v) => all.filter((x) => x === v).length, td = (i, row) => C.map((c) => `<td class="${c[0] === 'w' ? 'w' : ''} ${row === 'k' ? '' : c[5]}">${c[i]}</td>`).join('');
+  const open = S.k.length + (S.m ? 1 : 0) + S.t.length, all = [...s.k, ...(S.m ? [s.m] : []), ...s.t], cnt = (v) => all.filter((x) => x === v).length, td = (i, row) => C.map((c) => `<td class="${c[0] === 'w' ? 'w' : ''} ${row === 'k' ? '' : c[5]}">${c[i]}</td>`).join('');
   const f = `(${blok ? (S.pen ? 'Dq – Sq/4' : 'Dq') : 'Dq'}${open ? ' + Da' : ''}${S.w.length ? ` + ${S.e ? '' : '2×'}Ny` : ''}) × ${frac(S.div)}`, un = S.w.length && s.unmarked;
   return `<div class="nv-s"><h3>${esc(s.name)}</h3><table class="nv-q"><colgroup><col style="width:12%">${C.map((c) => `<col style="width:${(88 * c[6] / sum).toFixed(3)}%">`).join('')}</colgroup><thead><tr><th class="l"></th>${sp.map(([k, n]) => `<th colspan="${n}">${n < 2 && k === 'm' ? 'uyğ.' : n < 2 && k === 't' ? 'd/y' : n < 2 && k === 'w' ? 'yazı' : k === 'k' && n < 2 ? 'açıq' : LAB[k]}</th>`).join('')}</tr></thead><tbody>
     <tr><th class="l">Sual №</th>${C.map((c) => `<td class="n">${c[1]}</td>`).join('')}</tr><tr><th class="l">Doğru cavab</th>${td(2, 'k')}</tr><tr><th class="l">Cavab</th>${td(3)}</tr><tr><th class="l">Nəticə</th>${td(4)}</tr></tbody></table>
